@@ -128,7 +128,7 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
                 )
 
     semantic: list[dict] = []
-    if mode in {"structured", "both"}:
+    if mode in {"structured", "llm", "both"}:
         semantic.extend(relations.card_relations(e, index))
     if mode in {"llm", "both"}:
         semantic.extend(load_llm_edges(index))
