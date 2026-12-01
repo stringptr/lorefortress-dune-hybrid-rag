@@ -44,17 +44,26 @@ def embed(limit: int | None = None, recreate: bool = False) -> dict:
             chunks.append(chunk)
 
     client = QdrantClient(url=config.QDRANT_URL)
+    model = TextEmbedding(model_name=config.EMBED_MODEL)
+    dim = len(next(iter(model.embed(["dimension probe"]))))
+
     existing = {c.name for c in client.get_collections().collections}
-    if recreate and config.QDRANT_COLLECTION in existing:
-        client.delete_collection(config.QDRANT_COLLECTION)
-        existing.discard(config.QDRANT_COLLECTION)
+    if config.QDRANT_COLLECTION in existing:
+        current = client.get_collection(config.QDRANT_COLLECTION).config.params.vectors.size
+        if recreate:
+            client.delete_collection(config.QDRANT_COLLECTION)
+            existing.discard(config.QDRANT_COLLECTION)
+        elif current != dim:
+            raise SystemExit(
+                f"collection {config.QDRANT_COLLECTION!r} is {current}-d but "
+                f"{config.EMBED_MODEL} produces {dim}-d vectors; re-run with --recreate"
+            )
     if config.QDRANT_COLLECTION not in existing:
         client.create_collection(
             config.QDRANT_COLLECTION,
-            vectors_config=VectorParams(size=config.EMBED_DIM, distance=Distance.COSINE),
+            vectors_config=VectorParams(size=dim, distance=Distance.COSINE),
         )
 
-    model = TextEmbedding(model_name=config.EMBED_MODEL)
     points: list[PointStruct] = []
     for offset in range(0, len(chunks), 64):
         batch = chunks[offset : offset + 64]
@@ -75,7 +84,7 @@ def embed(limit: int | None = None, recreate: bool = False) -> dict:
         "chunks": len(chunks),
         "points_in_collection": client.count(config.QDRANT_COLLECTION).count,
         "collection": config.QDRANT_COLLECTION,
-        "dim": config.EMBED_DIM,
+        "dim": dim,
         "model": config.EMBED_MODEL,
     }
 

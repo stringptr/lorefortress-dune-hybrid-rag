@@ -10,7 +10,7 @@ Graph + vector pipeline over the [Lore Fortress](https://www.lorefortress.com/du
 | `data/parsed/entries.jsonl` | JSON-LD fact card, prose sections, FAQ, sources, links (gitignored) |
 | `data/llm/` | Per-entry LLM relation cache (gitignored) |
 | Neo4j | `Entry`, `Fact`, `Category`, `Author`, `Source`, `Entity` nodes and typed edges |
-| Qdrant | 384-d chunk embeddings (`BAAI/bge-small-en-v1.5`) for semantic search |
+| Qdrant | Chunk embeddings for semantic search (fastembed model set by `EMBED_MODEL`) |
 
 ## Prerequisites
 
