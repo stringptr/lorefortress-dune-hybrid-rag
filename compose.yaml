@@ -25,11 +25,9 @@ services:
       - "7687:7687"
     environment:
       NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-neo4j}
-    env_file:
-      - .env
     volumes:
-      - ./volumes/neo4j_data:/data
-      - ./volumes/neo4j_logs:/logs
+      - ./volumes/neo4j_data:/data:z
+      - ./volumes/neo4j_logs:/logs:z
 
   ollama:
     image: docker.io/ollama/ollama:0.40.19
