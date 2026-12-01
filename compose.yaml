@@ -1,0 +1,52 @@
+name: siram
+services:
+  qdrant:
+    image: docker.io/qdrant/qdrant:v1.20.2-gpu-nvidia
+    ports:
+      - "6333:6333"
+    volumes:
+      - ./volumes/qdrant_data:/qdrant/storage
+    environment:
+      QDRANT__GPU__INDEXING: "1"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  neo4j:
+    image: docker.io/neo4j:2026.10.2-community-trixie
+    restart: unless-stopped
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    environment:
+      NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-neo4j}
+    env_file:
+      - .env
+    volumes:
+      - ./volumes/neo4j_data:/data
+      - ./volumes/neo4j_logs:/logs
+
+  ollama:
+    image: docker.io/ollama/ollama:0.40.19
+    ports:
+      - "11434:11434"
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_MODELS: "/root/models"
+    volumes:
+      - ./volumes/ollama_data:/root/.ollama
+      - ./volumes/models/:/root/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
