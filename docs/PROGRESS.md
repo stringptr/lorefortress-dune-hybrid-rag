@@ -2,7 +2,7 @@
 
 ## 2026-12-01 - 11:37 - Dune graph + vector pipeline
 
-**Commit:** cba98d3
+**Commit:** 01374d6
 
 **Deskripsi:**
 Memindahkan paket dari `src/lostmediawiki` ke `scripts/`, lalu membangun pipeline lengkap: scraper sitemap, parser JSON-LD fact card + prose + link, registry relasi kartu, loader Neo4j, embedding Qdrant, ekstraksi relasi LLM opsional, CLI, dan test.
