@@ -33,3 +33,25 @@ Memindahkan paket dari `src/lostmediawiki` ke `scripts/`, lalu membangun pipelin
 - `scripts/config.py`, `scripts/scrape.py`, `scripts/parse.py`, `scripts/relations.py`, `scripts/graph.py`, `scripts/vector.py`, `scripts/llm.py`, `scripts/query.py`, `scripts/stats.py`, `scripts/cli.py`
 - `tests/test_parse.py`, `tests/test_relations.py`, `tests/test_chunk.py`, `tests/test_llm_schema.py`, `tests/test_integration.py`, `tests/fixtures/abulurd-harkonnen.html`
 - `uv.lock`
+
+## 2026-12-01 - 23:15 - Perbaiki dimensi embedding Qdrant
+
+**Commit:** 617e1fb
+
+**Deskripsi:**
+Menghapus `EMBED_DIM` dan menurunkan dimensi vektor dari model fastembed itu sendiri. Koleksi Qdrant dibuat dari dimensi hasil probe model, dan jika koleksi lama beda dimensi, error menyuruh `--recreate` alih-alih gagal 400 dari Qdrant.
+
+**Catatan:**
+- Penyebab: `EMBED_DIM=384` masih dari `bge-small`, sementara `.env` memakai `bge-base`/`bge-large` (768/1024), sehingga upsert ditolak `expected dim: 384, got 768`.
+- `.env` pengguna tidak di-commit (gitignored); `EMBED_DIM` dihapus dan `EMBED_MODEL` disetel ke `BAAI/bge-base-en-v1.5` sesuai permintaan.
+
+**Hasil:**
+- Unit test: 10 lulus, 3 integration skip.
+- Belum dijalankan `embed --recreate` di sandbox (tidak ada Qdrant).
+
+**Temuan:**
+- Nilai dimensi yang di-hardcode adalah footgun; model fastembed sudah membawa ukurannya (`BAAI/bge-base-en-v1.5` = 768, `bge-large` = 1024, `bge-small` = 384).
+- Mengganti model sekarang cukup ubah `EMBED_MODEL` lalu `embed --recreate`; tanpa `--recreate` error eksplisit muncul.
+
+**File yang diubah:**
+- `scripts/config.py`, `scripts/vector.py`, `.env.example`, `README.md`
