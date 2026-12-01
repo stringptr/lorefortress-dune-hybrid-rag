@@ -1,0 +1,35 @@
+# PROGRESS
+
+## 2026-12-01 - 11:37 - Dune graph + vector pipeline
+
+**Commit:** cba98d3
+
+**Deskripsi:**
+Memindahkan paket dari `src/lostmediawiki` ke `scripts/`, lalu membangun pipeline lengkap: scraper sitemap, parser JSON-LD fact card + prose + link, registry relasi kartu, loader Neo4j, embedding Qdrant, ekstraksi relasi LLM opsional, CLI, dan test.
+
+**Catatan:**
+- Dataset mengikuti sitemap saat ini: **433 entry** `/dune/<slug>` (bukan 432; ada entry baru `why-did-paul-threaten-to-destroy-the-spice`). Jumlah tidak di-hardcode.
+- Semua output korpus masuk `data/` dan di-gitignore. `compose.yaml` yang sudah ada dipakai apa adanya (Neo4j 2026.10.2, Qdrant v1.20.2, Ollama).
+- Mode relasi default `structured`; `llm` memakai endpoint OpenAI-compatible (default Ollama) dengan cache per halaman, enum relasi, dan validasi evidence verbatim.
+- Sandbox tidak punya Docker/Java, jadi load Neo4j dan upsert Qdrant belum diverifikasi secara live di sini.
+- `growth.md` (untracked, milik pengguna) tidak diubah dan tidak di-commit.
+
+**Hasil:**
+- Scrape: 433 halaman, 0 gagal (5 sudah ada dari pilot).
+- Parse: 433 record, 0 gagal JSON-LD, **253 entry punya fact card (58,4%)**, body coverage 100%, 481 key kartu unik.
+- Chunk: 4.930 chunk, rata-rata 570 karakter, 384 dimensi (model `BAAI/bge-small-en-v1.5` berhasil diunduh).
+- Resolusi relasi kartu: 116/196 kandidat (59,2%). Abulurd Harkonnen me-resolve 4 edge semantik: `MEMBER_OF_HOUSE`, `HAS_FATHER`, `HAS_GRANDFATHER`, `HAS_MENTOR`.
+- Unit test: 10 lulus, 3 integration test skip (Neo4j/Qdrant tidak tersedia).
+
+**Temuan:**
+- Kartu JSON-LD tidak ada di halaman guide/konsep; halaman tersebut tetap masuk sebagai `Entry` untuk vector store.
+- Nilai kartu sering berupa frasa bebas ("on Arrakis", "Paul Muad'Dib") sehingga resolusi exact-title hanya 59%; fuzzy resolution sengaja ditunda ke v2.
+- Beberapa halaman tidak punya section "Followed from this entry"; parser sekarang menangani section yang hilang.
+- Hub page yang di-cache lebih lama tidak memuat satu entry baru, jadi sitemap adalah sumber otoritatif.
+
+**File yang diubah:**
+- `pyproject.toml`, `.gitignore`, `README.md`, `.env.example`
+- `scripts/__init__.py` (dipindah dari `src/lostmediawiki/__init__.py`)
+- `scripts/config.py`, `scripts/scrape.py`, `scripts/parse.py`, `scripts/relations.py`, `scripts/graph.py`, `scripts/vector.py`, `scripts/llm.py`, `scripts/query.py`, `scripts/stats.py`, `scripts/cli.py`
+- `tests/test_parse.py`, `tests/test_relations.py`, `tests/test_chunk.py`, `tests/test_llm_schema.py`, `tests/test_integration.py`, `tests/fixtures/abulurd-harkonnen.html`
+- `uv.lock`

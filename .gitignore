@@ -11,3 +11,9 @@ wheels/
 
 # Container Volume
 volumes/
+
+# Scraped corpus, parsed output, LLM cache
+data/
+
+# Local secrets
+.env

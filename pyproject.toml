@@ -1,17 +1,39 @@
 [project]
 name = "lostmediawiki-hybrid-rag"
 version = "0.1.0"
-description = ""
+description = "Dune lore graph + vector pipeline (Neo4j + Qdrant)"
 readme = "README.md"
 authors = [
   { name = "Satria Manggala Putra Pratama", email = "satriampp@proton.me" },
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "lxml>=6.2.1",
+    "neo4j>=6.4.1",
+    "openai>=3.61.0",
+    "python-dotenv>=1.2.4",
+    "qdrant-client[fastembed]>=1.20.0",
+    "requests>=2.34.2",
+]
 
 [project.scripts]
-lostmediawiki = "lostmediawiki:main"
+lostmediawiki = "scripts.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "scripts"
+module-root = "."
+
+[tool.pytest.ini_options]
+markers = [
+  "integration: requires Neo4j and Qdrant (docker compose up -d)",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

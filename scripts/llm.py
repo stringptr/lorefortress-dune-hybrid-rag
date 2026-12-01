@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timezone
+
+from openai import OpenAI
+
+from . import config, relations
+from .parse import load_entries
+
+SYSTEM_PROMPT = """You extract factual relations from a Dune lore encyclopedia entry.
+Return JSON only, shaped {"relations": [{"subject": str, "relation": str, "object": str,
+"evidence": str, "confidence": float, "section": str}]}.
+
+Rules:
+- subject and object are named entities (people, houses, planets, events, factions, things).
+- relation MUST be one of: {relations}
+- evidence MUST be a verbatim sentence copied from the entry text.
+- confidence is 0.0-1.0; omit anything you cannot support with evidence.
+- Keep relations explicit: no invented facts, no transitive guesses.
+- Return at most 30 relations. Use an empty list when nothing is supported."""
+
+
+def _clean(text: str) -> str:
+    return re.sub(r"\s+", " ", text or "").strip()
+
+
+def build_messages(entry: dict) -> list[dict]:
+    system = SYSTEM_PROMPT.format(relations=", ".join(relations.LLM_RELATIONS))
+    text = entry["body_text"][:12000]
+    user = f"Entry: {entry['title']}\nURL: {entry['url']}\n\nText:\n{text}"
+    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+
+
+def validate_relations(payload: dict, body_text: str) -> tuple[list[dict], list[dict]]:
+    valid: list[dict] = []
+    rejected: list[dict] = []
+    cleaned_body = _clean(body_text)
+    items = payload.get("relations") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        return [], [{"reason": "missing relations list", "item": payload}]
+
+    for item in items:
+        if not isinstance(item, dict):
+            rejected.append({"reason": "not an object", "item": item})
+            continue
+        subject = _clean(item.get("subject", ""))
+        relation = item.get("relation", "")
+        obj = _clean(item.get("object", ""))
+        evidence = _clean(item.get("evidence", ""))
+        try:
+            confidence = float(item.get("confidence", 0))
+        except (TypeError, ValueError):
+            confidence = 0.0
+
+        if not subject or not obj:
+            rejected.append({"reason": "empty subject/object", "item": item})
+        elif relation not in relations.LLM_RELATIONS:
+            rejected.append({"reason": f"relation not allowed: {relation}", "item": item})
+        elif not evidence or evidence not in cleaned_body:
+            rejected.append({"reason": "evidence not found in text", "item": item})
+        else:
+            valid.append(
+                {
+                    "subject": subject,
+                    "relation": relation,
+                    "object": obj,
+                    "evidence": evidence,
+                    "confidence": max(0.0, min(1.0, confidence)),
+                    "section": _clean(item.get("section", "")),
+                }
+            )
+    return valid, rejected
+
+
+def enrich(limit: int | None = None, force: bool = False) -> dict:
+    config.LLM_CACHE.mkdir(parents=True, exist_ok=True)
+    entries = load_entries(limit)
+    client = OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY)
+
+    processed = cached = 0
+    total_valid = total_rejected = 0
+    for entry in entries:
+        path = config.LLM_CACHE / f"{entry['entry_id']}.json"
+        if path.exists() and not force:
+            cached += 1
+            continue
+
+        messages = build_messages(entry)
+        try:
+            response = client.chat.completions.create(
+                model=config.LLM_MODEL,
+                messages=messages,
+                temperature=0,
+                response_format={"type": "json_object"},
+            )
+        except Exception:  # noqa: BLE001 - some OpenAI-compatible servers reject response_format
+            response = client.chat.completions.create(
+                model=config.LLM_MODEL, messages=messages, temperature=0
+            )
+
+        raw = response.choices[0].message.content or "{}"
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError:
+            payload = {}
+
+        valid, rejected = validate_relations(payload, entry["body_text"])
+        total_valid += len(valid)
+        total_rejected += len(rejected)
+        path.write_text(
+            json.dumps(
+                {
+                    "entry_id": entry["entry_id"],
+                    "model": config.LLM_MODEL,
+                    "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "relations": valid,
+                    "rejected": rejected,
+                },
+                indent=1,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        processed += 1
+
+    checks = total_valid + total_rejected
+    return {
+        "entries": len(entries),
+        "processed": processed,
+        "cached": cached,
+        "valid_triples": total_valid,
+        "rejected_triples": total_rejected,
+        "valid_rate": round(total_valid / checks, 3) if checks else 0,
+        "cache": str(config.LLM_CACHE),
+    }
