@@ -46,7 +46,7 @@ Menghapus `EMBED_DIM` dan menurunkan dimensi vektor dari model fastembed itu sen
 - `.env` pengguna tidak di-commit (gitignored); `EMBED_DIM` dihapus dan `EMBED_MODEL` disetel ke `BAAI/bge-base-en-v1.5` sesuai permintaan.
 
 **Hasil:**
-- Unit test: 10 lulus, 3 integration skip.
+- Unit test: 14 lulus, 3 integration skip (termasuk 4 test untuk guard dimensi koleksi).
 - Belum dijalankan `embed --recreate` di sandbox (tidak ada Qdrant).
 
 **Temuan:**

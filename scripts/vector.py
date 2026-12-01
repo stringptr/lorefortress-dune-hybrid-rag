@@ -35,6 +35,24 @@ def build_chunks(entry: dict) -> list[dict]:
     return chunks
 
 
+def ensure_collection(client, name: str, dim: int, recreate: bool) -> None:
+    existing = {c.name for c in client.get_collections().collections}
+    if name in existing:
+        current = client.get_collection(name).config.params.vectors.size
+        if recreate:
+            client.delete_collection(name)
+        elif current != dim:
+            raise SystemExit(
+                f"collection {name!r} is {current}-d but the model produces {dim}-d vectors; "
+                "re-run with --recreate"
+            )
+        else:
+            return
+    client.create_collection(
+        name, vectors_config=VectorParams(size=dim, distance=Distance.COSINE)
+    )
+
+
 def embed(limit: int | None = None, recreate: bool = False) -> dict:
     entries = load_entries(limit)
     chunks: list[dict] = []
@@ -46,23 +64,7 @@ def embed(limit: int | None = None, recreate: bool = False) -> dict:
     client = QdrantClient(url=config.QDRANT_URL)
     model = TextEmbedding(model_name=config.EMBED_MODEL)
     dim = len(next(iter(model.embed(["dimension probe"]))))
-
-    existing = {c.name for c in client.get_collections().collections}
-    if config.QDRANT_COLLECTION in existing:
-        current = client.get_collection(config.QDRANT_COLLECTION).config.params.vectors.size
-        if recreate:
-            client.delete_collection(config.QDRANT_COLLECTION)
-            existing.discard(config.QDRANT_COLLECTION)
-        elif current != dim:
-            raise SystemExit(
-                f"collection {config.QDRANT_COLLECTION!r} is {current}-d but "
-                f"{config.EMBED_MODEL} produces {dim}-d vectors; re-run with --recreate"
-            )
-    if config.QDRANT_COLLECTION not in existing:
-        client.create_collection(
-            config.QDRANT_COLLECTION,
-            vectors_config=VectorParams(size=dim, distance=Distance.COSINE),
-        )
+    ensure_collection(client, config.QDRANT_COLLECTION, dim, recreate)
 
     points: list[PointStruct] = []
     for offset in range(0, len(chunks), 64):
