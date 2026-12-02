@@ -429,7 +429,7 @@ Rerun hybrid dengan judge terkalibrasi membuktikan perubahan diterapkan (2 verdi
 - `results/hybrid.jsonl`, `results/hybrid.summary.json`
 ## 2026-12-02 - 14:44 - UI React + FastAPI untuk demo retrieval
 
-**Commit:** belum di-commit (saran pesan: `feat(ui): add React retrieval explorer with FastAPI backend`)
+**Commit:** d442f16
 
 **Deskripsi:**
 Menambahkan UI React (Vite) dengan backend FastAPI untuk melihat hasil retrieval vektor: skor, judul, section, teks, dan tautan ke halaman sumber. `scripts/vector.search` sekarang mengembalikan `url` dan teks utuh, dan model embedding di-cache agar tidak dimuat ulang setiap query.
