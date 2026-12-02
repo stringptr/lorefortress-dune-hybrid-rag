@@ -535,7 +535,7 @@ Menambahkan tab "Jelajah" yang menampilkan daftar entri dari Neo4j tanpa perlu q
 
 ## 2026-12-02 - 22:04 - Halaman lanjutan di Jelajah dan tautan sumber di detail
 
-**Commit:** belum di-commit (saran pesan: `feat(ui): paginate the entry browser and link detail to its source`)
+**Commit:** 3421ef7
 
 **Deskripsi:**
 `GET /api/entries` sekarang menerima `offset` dan mengembalikan `{total, entries}`, sehingga tab Jelajah bisa memuat semua 433 entri lewat tombol "Muat lebih banyak", bukan berhenti di 60. Panel detail juga menampilkan tautan "Buka halaman sumber" yang tadinya hanya ada di kartu hasil pencarian.
