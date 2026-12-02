@@ -34,6 +34,8 @@ hybridrag enrich --limit 10      # optional prose relations via LLM
 hybridrag load --relations both  # add LLM edges (--reset for a clean load)
 hybridrag ask "Harkonnen Atreides feud"
 hybridrag ask "Harkonnen Atreides feud" --rerank   # opt-in cross-encoder
+hybridrag retrieve "Who rules Arrakis?" --method hybrid --k 10
+hybridrag retrieve "Who rules Arrakis?" --method bm25   # sparse baseline
 hybridrag stats
 hybridrag verify
 ```

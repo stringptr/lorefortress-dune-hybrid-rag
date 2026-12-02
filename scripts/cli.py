@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 
-from . import gold, graph, llm, parse, scrape, stats, vector
+from . import gold, graph, llm, parse, retrieval, scrape, stats, vector
 from .query import ask, verify
 
 
@@ -45,6 +45,13 @@ def main(argv: list[str] | None = None) -> None:
     ask_p.add_argument("--top-k", type=int, default=5)
     ask_p.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None,
                        help="cross-encoder rerank; defaults to RERANK_ENABLED in .env")
+
+    retrieve_p = sub.add_parser("retrieve", help="rank entries with a vector, graph, BM25, or hybrid retriever")
+    retrieve_p.add_argument("text")
+    retrieve_p.add_argument("--method", choices=retrieval.METHODS, default="hybrid")
+    retrieve_p.add_argument("--k", type=int, default=10)
+    retrieve_p.add_argument("--depth", type=int, default=2, help="graph traversal hops (1-3)")
+    retrieve_p.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None)
 
     sub.add_parser("stats", help="print corpus, graph, and vector counts")
     sub.add_parser("verify", help="run the canned end-to-end checks")
@@ -93,6 +100,9 @@ def main(argv: list[str] | None = None) -> None:
         _print(llm.enrich(limit=args.limit, force=args.force))
     elif args.command == "ask":
         _print(ask(args.text, top_k=args.top_k, rerank=args.rerank))
+    elif args.command == "retrieve":
+        _print(retrieval.retrieve(args.text, method=args.method, top_k=args.k,
+                                  depth=args.depth, rerank=args.rerank))
     elif args.command == "stats":
         _print(stats.stats())
     elif args.command == "verify":

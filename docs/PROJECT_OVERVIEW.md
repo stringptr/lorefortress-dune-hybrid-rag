@@ -104,9 +104,10 @@ Catatan chunking: slide dosen menyebut 300–500 token + overlap. Default 700 ka
 
 ─────────────────────  QUERY TIME  ─────────────────────
 Query ─► entity linking
-          ├─ Vector retriever (Qdrant top-k)
-          ├─ Graph retriever (seed → k-hop Cypher → chunk via filter entry_id)   [belum]
-          └─ Hybrid (RRF vector + graph)                                          [belum]
+          ├─ Vector retriever (Qdrant top-k)                                      [ada]
+          ├─ BM25 baseline (sparse, entry-level)                                  [ada]
+          ├─ Graph retriever (seed → k-hop Cypher → entry via entry_id)           [ada]
+          └─ Hybrid (RRF vector + graph)                                          [ada]
                     │
                     ▼
           Rerank opsional (cross-encoder, RERANK_ENABLED)                         [configurable]
@@ -178,9 +179,12 @@ Total 19 tipe relasi semantik + 7 relasi struktural (termasuk `ALIAS_OF` manual)
 
 ### Strategi Retrieval
 
-1. **Vector:** embed query → top-k chunk Qdrant.
-2. **Graph:** entity linking (judul/slug/alias) → node seed → traversal 1–3 hop → entry target → chunk via filter `entry_id`. *Belum diimplementasikan.*
-3. **Hybrid:** kandidat vector + kandidat graph → Reciprocal Rank Fusion → rerank opsional → top-k. *Belum diimplementasikan.*
+1. **Vector:** embed query → top-k chunk Qdrant → dedup ke peringkat entry.
+2. **BM25:** indeks sparse in-memory dari teks entry (judul berbobot) → peringkat entry; baseline tanpa graph/embedding.
+3. **Graph:** entity linking (judul/slug/alias) → node seed → traversal 1–3 hop → entry target; chunk diambil via filter `entry_id`.
+4. **Hybrid:** kandidat vector + kandidat graph → Reciprocal Rank Fusion → rerank opsional → top-k.
+
+Semua retriever mengembalikan peringkat **entry**, sehingga qrels entry-level dipakai adil. `retrieve --method vector|graph|bm25|hybrid --k 10 --depth 2` menjalankan satu kueri; pooling audit memakai union keempatnya.
 
 ---
 
@@ -197,7 +201,7 @@ Total 19 tipe relasi semantik + 7 relasi struktural (termasuk `ALIAS_OF` manual)
 
 | # | Eksperimen | Variabel | Metrik | Prosedur singkat |
 |---|---|---|---|---|
-| E1 | Vector vs Graph vs Hybrid | metode retrieval, K ∈ {3,5,10} | Recall@K, MRR (+ nDCG opsional) | Jalankan semua query pada 3 metode, bandingkan pada gold chunk |
+| E1 | Vector vs Graph vs Hybrid (+ BM25 baseline) | metode retrieval, K ∈ {3,5,10} | Recall@K, MRR untuk `fact`/`path`; set Recall/Precision/exact-set untuk `list`/`aggregation` | Jalankan query pada 4 metode, bandingkan pada qrels entry-level yang sudah diaudit pooling |
 | E2 | Single vs Multi-hop | jumlah hop (1, 2, 3+) | Answer accuracy (EM/F1 + LLM-judge) | Pecah hasil E1 per kategori hop |
 | E3 | Graph traversal | kedalaman 1/2/3, branching | Query latency (p50, p95) | Ukur waktu Cypher saja, 5–10 pengulangan, cache dingin & hangat |
 | E4 | Integrasi Graph+Vector | pipeline Vector, Graph, Hybrid | End-to-end retrieval latency (breakdown per tahap) | Instrumentasi waktu embedding, search, traversal, fusi |
@@ -211,7 +215,7 @@ Total 19 tipe relasi semantik + 7 relasi struktural (termasuk `ALIAS_OF` manual)
 
 | Eksperimen | Status | Bukti / modul |
 |---|---|---|
-| E1 Vector vs Graph vs Hybrid | sebagian | `embed`, `ask` (vector) sudah ada; retriever graph/hybrid + skrip Recall@K/MRR belum |
+| E1 Vector vs Graph vs Hybrid (+ BM25) | sebagian | `retrieve --method vector\|graph\|bm25\|hybrid` sudah ada; `gold audit` (pooling) dan skrip Recall@K/MRR/set metrics belum |
 | E2 Single vs Multi-hop | belum | butuh generator + gold query ber-hop |
 | E3 Graph traversal | belum | butuh benchmark Cypher depth 1/2/3 |
 | E4 End-to-end latency | belum | butuh logger per tahap |
@@ -242,9 +246,10 @@ Rencana 12 minggu dipadatkan menjadi **1 minggu** untuk tiga anggota; rincian pe
 | Skema graph, load Neo4j, kartu fakta | selesai (`load`) |
 | Ekstraksi relasi LLM + cache + validasi | selesai (`enrich`); kualitas belum diukur (E6) |
 | Entity resolution alias | sebagian (exact title + kartu "Other names" + kamus `gold/aliases.json` + edge `ALIAS_OF`); fuzzy matching & verifikasi LLM belum |
-| Graph & Hybrid retriever | belum |
+| Graph, Hybrid & BM25 retriever | selesai (`retrieve`); graph/hybrid belum diuji dengan Neo4j/Qdrant hidup |
 | Generator + closed-book | belum |
-| Gold dataset + evaluasi (Recall/MRR/RAGAS/latensi) | belum |
+| Gold query set | draf 109 kandidat; anotasi 2 LLM + adjudicator belum dijalankan |
+| Evaluator (Recall/MRR/set metrics/RAGAS/latensi) | belum |
 | Benchmark pertumbuhan & laporan | belum |
 
 ---

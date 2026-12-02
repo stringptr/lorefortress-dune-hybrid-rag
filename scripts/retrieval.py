@@ -1,0 +1,181 @@
+"""Retrievers (vector, graph, BM25, hybrid RRF) over the local stores."""
+
+from __future__ import annotations
+
+import math
+import re
+from collections import Counter
+
+from neo4j import GraphDatabase
+
+from . import config, relations
+from .parse import load_entries
+from .vector import search as vector_search
+
+RRF_K = 60
+TOKEN_RE = re.compile(r"[a-z0-9']+")
+METHODS = ("vector", "graph", "bm25", "hybrid")
+
+
+def tokenize(text: str) -> list[str]:
+    return TOKEN_RE.findall((text or "").lower())
+
+
+def link_query(text: str, index: dict[str, str]) -> list[str]:
+    """Entry ids whose title/alias appears as a whole phrase in the query."""
+    query = relations.normalize(text)
+    matches = [
+        (len(name), entry_id)
+        for name, entry_id in index.items()
+        if name and re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", query)
+    ]
+    matches.sort(reverse=True)
+    found: list[str] = []
+    for _, entry_id in matches:
+        if entry_id not in found:
+            found.append(entry_id)
+    return found
+
+
+def rrf(rankings: list[list[str]], k: int = RRF_K) -> list[str]:
+    """Reciprocal rank fusion; deterministic ties by entry id."""
+    scores: Counter[str] = Counter()
+    for ranking in rankings:
+        for rank, item in enumerate(ranking, 1):
+            scores[item] += 1 / (k + rank)
+    return [item for item, _ in sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))]
+
+
+class BM25:
+    """Small in-memory BM25 over entry text; build once, reuse per query."""
+
+    def __init__(self, entries: list[dict], k1: float = 1.5, b: float = 0.75):
+        self.k1, self.b = k1, b
+        self.ids: list[str] = []
+        self.term_freqs: list[Counter[str]] = []
+        self.lengths: list[int] = []
+        self.df: Counter[str] = Counter()
+        self.title_norm: list[str] = []
+        for entry in entries:
+            text = " ".join(
+                part for part in (
+                    entry.get("lead", ""),
+                    entry.get("tldr") or "",
+                    entry.get("body_text", ""),
+                ) if part
+            )
+            # Title repeated as a weak field boost so exact-title pages rank first.
+            tokens = tokenize(entry.get("title", "") * 3) + tokenize(text)
+            counts = Counter(tokens)
+            self.ids.append(entry["entry_id"])
+            self.title_norm.append(relations.normalize(entry.get("title", "")))
+            self.term_freqs.append(counts)
+            self.lengths.append(len(tokens))
+            self.df.update(counts.keys())
+        self.avg_len = sum(self.lengths) / len(self.lengths) if self.lengths else 0
+
+    def search(self, text: str, top_k: int = 10) -> list[str]:
+        terms = tokenize(text)
+        total = len(self.ids)
+        scores: dict[str, float] = {}
+        for term in terms:
+            df = self.df.get(term, 0)
+            if not df:
+                continue
+            idf = math.log(1 + (total - df + 0.5) / (df + 0.5))
+            for i, counts in enumerate(self.term_freqs):
+                freq = counts.get(term, 0)
+                if not freq:
+                    continue
+                norm = self.k1 * (1 - self.b + self.b * self.lengths[i] / (self.avg_len or 1))
+                scores[self.ids[i]] = scores.get(self.ids[i], 0) + idf * freq * (self.k1 + 1) / (freq + norm)
+        # A mentioned title is a strong signal when the corpus idf is flat.
+        query = relations.normalize(text)
+        boost = max(scores.values(), default=1.0)
+        for i, title in enumerate(self.title_norm):
+            if title and title in query:
+                scores[self.ids[i]] = scores.get(self.ids[i], 0) + boost
+        ranked = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
+        return [entry_id for entry_id, _ in ranked[:top_k]]
+
+
+def vector_entries(text: str, top_k: int = 10, rerank: bool | None = None) -> list[str]:
+    hits = vector_search(text, top_k=max(top_k * 3, top_k), rerank=rerank)
+    found: list[str] = []
+    for hit in hits:
+        if hit["entry_id"] not in found:
+            found.append(hit["entry_id"])
+    return found[:top_k]
+
+
+def graph_entries(
+    text: str,
+    top_k: int = 10,
+    depth: int = 2,
+    index: dict[str, str] | None = None,
+) -> tuple[list[str], list[str]]:
+    """Entity-linked k-hop traversal; returns (seeds, ranked entry ids)."""
+    entries = load_entries()
+    index = index or relations.build_index(entries)
+    seeds = link_query(text, index)
+    if not seeds:
+        return [], []
+    depth = max(1, min(int(depth), 3))
+    cypher = f"""
+        MATCH (s:Entry) WHERE s.entry_id IN $seeds
+        OPTIONAL MATCH p=(s)-[*1..{depth}]-(t:Entry)
+        WITH s, t, length(p) AS hops
+        WITH coalesce(t, s) AS node, min(coalesce(hops, 0)) AS distance
+        RETURN node.entry_id AS entry_id, distance
+        ORDER BY distance, entry_id
+        LIMIT $limit
+    """
+    driver = GraphDatabase.driver(config.NEO4J_URI, auth=(config.NEO4J_USER, config.NEO4J_PASSWORD))
+    try:
+        with driver.session() as session:
+            rows = session.run(cypher, seeds=seeds, limit=top_k)
+            return seeds, [row["entry_id"] for row in rows]
+    finally:
+        driver.close()
+
+
+def retrieve(
+    text: str,
+    method: str = "hybrid",
+    top_k: int = 10,
+    depth: int = 2,
+    rerank: bool | None = None,
+    entries: list[dict] | None = None,
+    bm25: BM25 | None = None,
+) -> dict:
+    if method not in METHODS:
+        raise SystemExit(f"--method must be one of {', '.join(METHODS)}")
+    entries = entries if entries is not None else load_entries()
+    titles = {e["entry_id"]: e["title"] for e in entries}
+    seeds: list[str] = []
+    error = ""
+    try:
+        if method == "vector":
+            ranked = vector_entries(text, top_k, rerank)
+        elif method == "graph":
+            index = relations.build_index(entries)
+            seeds, ranked = graph_entries(text, top_k, depth, index)
+        elif method == "bm25":
+            bm25 = bm25 or BM25(entries)
+            ranked = bm25.search(text, top_k)
+        else:
+            index = relations.build_index(entries)
+            seeds, graph_ranked = graph_entries(text, top_k, depth, index)
+            ranked = rrf([vector_entries(text, top_k, rerank), graph_ranked])[:top_k]
+    except Exception as exc:  # noqa: BLE001 - report an unreachable store instead of crashing
+        ranked, error = [], f"{type(exc).__name__}: {exc}"
+    return {
+        "method": method,
+        "query": text,
+        "seeds": seeds,
+        "results": [
+            {"rank": rank, "entry_id": entry_id, "title": titles.get(entry_id, entry_id)}
+            for rank, entry_id in enumerate(ranked, 1)
+        ],
+        **({"error": error} if error else {}),
+    }
