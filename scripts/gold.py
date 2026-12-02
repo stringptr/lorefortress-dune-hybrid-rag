@@ -244,8 +244,21 @@ def _chat_json(client: OpenAI, model: str, prompt: str, system: str | None = Non
         response = client.chat.completions.create(response_format={"type": "json_object"}, **kwargs)
     except Exception:  # noqa: BLE001 - endpoint may reject response_format
         response = client.chat.completions.create(**kwargs)
+    data = _parse_json(response.choices[0].message.content)
+    if data:
+        return data
+    retry = client.chat.completions.create(
+        model=model,
+        messages=messages + [{"role": "user", "content": "Return only the JSON object."}],
+        temperature=0,
+    )
+    return _parse_json(retry.choices[0].message.content)
+
+
+def _parse_json(raw: str | None) -> dict:
     try:
-        return json.loads(response.choices[0].message.content or "{}")
+        payload = json.loads(raw or "{}")
+        return payload if isinstance(payload, dict) else {}
     except json.JSONDecodeError:
         return {}
 
