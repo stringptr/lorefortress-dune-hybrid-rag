@@ -104,3 +104,28 @@ Menambahkan `gold/aliases.json` (53 alias utama Dune → entry kanonik), memuatn
 
 **File yang diubah:**
 - `gold/aliases.json` (baru), `scripts/config.py`, `scripts/relations.py`, `scripts/graph.py`, `tests/test_relations.py`, `docs/PROJECT_OVERVIEW.md`
+
+## 2026-12-02 - 07:40 - Pipeline gold set dua anotator LLM
+
+**Commit:** e72eecf
+
+**Deskripsi:**
+Menambah `scripts/gold.py` dan subcommand `gold` untuk membangun gold query set berbasis CSV: `draft` (kandidat hop-1/2/3 dari rantai graph), `annotate` (dua LLM anotator independen), `merge` (gabung A+B + metrik kesepakatan), `adjudicate` (LLM adjudicator hanya untuk disagreement), `finalize` (queries.csv + validasi), dan `kappa`.
+
+**Catatan:**
+- Model per peran dari `.env`: `GOLD_ANNOTATOR_A_MODEL`, `GOLD_ANNOTATOR_B_MODEL`, `GOLD_ADJUDICATOR_MODEL`; tidak ada kombinasi yang di-hardcode.
+- Artefak CSV di `gold/` dan di-commit; cache per qid di `data/gold/` (gitignored).
+- `gold draft` deterministik tanpa LLM; `--polish` opsional untuk merapikan pertanyaan dengan `LLM_MODEL`.
+- Anotator B hanya membaca `candidates.csv`, tidak melihat hasil A.
+
+**Hasil:**
+- `gold draft` pada korpus penuh: 160 kandidat (60 hop-1, 60 hop-2, 40 hop-3) dalam ~5 detik.
+- Unit test: 29 lulus, 3 integration skip.
+- `gold kappa` mengembalikan 0 karena anotasi LLM belum dijalankan (Ollama tertutup di sandbox).
+
+**Temuan:**
+- Template pertanyaan sengaja kasar; anotator menulis ulang pertanyaan final lewat verdict `fix`.
+- Hop-2/3 memakai edge `MENTIONS`/`RELATED_TO` karena edge kartu hanya 116, sehingga kandidat tetap cukup.
+
+**File yang diubah:**
+- `scripts/gold.py`, `scripts/config.py`, `scripts/cli.py`, `tests/test_gold.py`, `.env.example`, `README.md`, `gold/candidates.csv`
