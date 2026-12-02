@@ -73,6 +73,11 @@ class CategorySummary(BaseModel):
     count: int
 
 
+class EntryList(BaseModel):
+    total: int
+    entries: list[EntrySummary]
+
+
 ENTRY_QUERY = """
 MATCH (e:Entry {entry_id: $entry_id})
 OPTIONAL MATCH (e)-[:IN_CATEGORY]->(c:Category)
@@ -115,7 +120,17 @@ WHERE ($q = '' OR toLower(e.title) CONTAINS toLower($q))
   AND ($category = '' OR $category IN categories)
 RETURN e.entry_id AS entry_id, e.title AS title, e.subtitle AS subtitle, categories
 ORDER BY e.title
+SKIP $offset
 LIMIT $limit
+"""
+
+COUNT_ENTRIES_QUERY = """
+MATCH (e:Entry)
+OPTIONAL MATCH (e)-[:IN_CATEGORY]->(c:Category)
+WITH e, collect(DISTINCT c.name) AS categories
+WHERE ($q = '' OR toLower(e.title) CONTAINS toLower($q))
+  AND ($category = '' OR $category IN categories)
+RETURN count(e) AS total
 """
 
 CATEGORIES_QUERY = """
@@ -136,6 +151,13 @@ def load_entry_detail(entry_id: str, limit: int = 50) -> dict | None:
         "outgoing": run_query(OUTGOING_QUERY, limit=limit, params={"entry_id": entry_id}),
         "incoming": run_query(INCOMING_QUERY, limit=limit, params={"entry_id": entry_id}),
     }
+
+
+def list_entries(q: str = "", category: str = "", limit: int = 60, offset: int = 0) -> dict:
+    params = {"q": q, "category": category}
+    total = run_query(COUNT_ENTRIES_QUERY, params=params)[0]["total"]
+    entries = run_query(ENTRIES_QUERY, limit=limit, params={**params, "offset": offset})
+    return {"total": total, "entries": entries}
 
 
 @app.get("/api/health")
@@ -172,17 +194,18 @@ def entry_endpoint(entry_id: str) -> EntryDetail:
     return EntryDetail(**detail)
 
 
-@app.get("/api/entries", response_model=list[EntrySummary])
+@app.get("/api/entries", response_model=EntryList)
 def entries_endpoint(
     q: str = "",
     category: str = "",
     limit: int = Query(default=60, ge=1, le=200),
-) -> list[EntrySummary]:
+    offset: int = Query(default=0, ge=0),
+) -> EntryList:
     try:
-        rows = run_query(ENTRIES_QUERY, limit=limit, params={"q": q, "category": category})
+        page = list_entries(q=q, category=category, limit=limit, offset=offset)
     except Exception as exc:  # noqa: BLE001 - Neo4j bisa mati kapan saja
         raise HTTPException(status_code=503, detail=f"Graph tidak bisa dibaca: {exc}") from exc
-    return [EntrySummary(**row) for row in rows]
+    return EntryList(**page)
 
 
 @app.get("/api/categories", response_model=list[CategorySummary])

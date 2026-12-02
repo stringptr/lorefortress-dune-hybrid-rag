@@ -100,24 +100,33 @@ def test_entry_failure_maps_to_503(monkeypatch):
     assert "neo4j down" in response.json()["detail"]
 
 
-def test_entries_endpoint_returns_summaries(monkeypatch):
+def test_entries_endpoint_returns_page(monkeypatch):
     monkeypatch.setattr(
         main,
-        "run_query",
-        lambda cypher, limit=20, params=None: [
-            {
-                "entry_id": "arrakis",
-                "title": "Arrakis",
-                "subtitle": None,
-                "categories": ["Planets"],
-            }
-        ],
+        "list_entries",
+        lambda q, category, limit, offset: {
+            "total": 433,
+            "entries": [
+                {
+                    "entry_id": "arrakis",
+                    "title": "Arrakis",
+                    "subtitle": None,
+                    "categories": ["Planets"],
+                }
+            ],
+        },
     )
 
     response = client.get("/api/entries", params={"q": "arr", "category": "Planets"})
 
     assert response.status_code == 200
-    assert response.json()[0]["entry_id"] == "arrakis"
+    body = response.json()
+    assert body["total"] == 433
+    assert body["entries"][0]["entry_id"] == "arrakis"
+
+
+def test_entries_offset_validated():
+    assert client.get("/api/entries", params={"offset": -1}).status_code == 422
 
 
 def test_categories_endpoint_returns_counts(monkeypatch):

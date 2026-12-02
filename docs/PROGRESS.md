@@ -532,3 +532,27 @@ Menambahkan tab "Jelajah" yang menampilkan daftar entri dari Neo4j tanpa perlu q
 
 **File yang diubah:**
 - `api/main.py`, `web/src/Browse.jsx` (baru), `web/src/App.jsx`, `web/src/styles.css`, `tests/test_api.py`, `tests/test_integration.py`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-02 - 22:04 - Halaman lanjutan di Jelajah dan tautan sumber di detail
+
+**Commit:** belum di-commit (saran pesan: `feat(ui): paginate the entry browser and link detail to its source`)
+
+**Deskripsi:**
+`GET /api/entries` sekarang menerima `offset` dan mengembalikan `{total, entries}`, sehingga tab Jelajah bisa memuat semua 433 entri lewat tombol "Muat lebih banyak", bukan berhenti di 60. Panel detail juga menampilkan tautan "Buka halaman sumber" yang tadinya hanya ada di kartu hasil pencarian.
+
+**Catatan:**
+- Total dihitung dengan satu query `count` memakai filter yang sama, jadi angka "Menampilkan N dari M" tetap benar saat filter aktif.
+- Offset divalidasi minimal 0 dan limit maksimal 200.
+- `Browse` memakai satu efek yang bergantung pada `filters` dan `offset`. Ganti filter mereset offset ke 0, tombol memuat lanjut memakai `entries.length` sebagai offset. Cleanup `cancelled` mencegah respons lama menimpa hasil filter baru.
+- Fetch kategori dan fetch entri tetap terpisah; kegagalan kategori hanya mengosongkan pilihan filter, tidak memblokir daftar.
+
+**Hasil:**
+- Unit test: 25 lulus, 5 integration skip (satu test validasi offset baru).
+- `npm run build` sukses (232 kB JS, 73,5 kB gzip).
+- Perilaku 503 dan 422 tetap sama seperti sebelumnya; bentuk respons `/api/entries` berubah, dan test lama disesuaikan.
+
+**Temuan:**
+- Tanpa `total`, tombol "Muat lebih banyak" tidak bisa tahu kapan berhenti; karena itu respons diubah menjadi objek, bukan daftar. Ini breaking change untuk konsumen lain, tetapi saat ini hanya `Browse.jsx` yang memakainya.
+
+**File yang diubah:**
+- `api/main.py`, `web/src/Browse.jsx`, `web/src/EntryDetail.jsx`, `web/src/styles.css`, `tests/test_api.py`, `tests/test_integration.py`, `README.md`, `docs/PROGRESS.md`

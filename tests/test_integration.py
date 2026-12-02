@@ -56,4 +56,4 @@ def test_entries_listing_filters_by_title():
     response = TestClient(app).get("/api/entries", params={"q": "arrakis"})
 
     assert response.status_code == 200
-    assert any(entry["entry_id"] == "arrakis" for entry in response.json())
+    assert any(entry["entry_id"] == "arrakis" for entry in response.json()["entries"])

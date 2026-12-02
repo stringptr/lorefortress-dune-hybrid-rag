@@ -83,6 +83,12 @@ export default function EntryDetail({ entryId, onClose, onSelect }) {
             {entry.word_count ? ` / ${entry.word_count} kata` : ""}
           </p>
 
+          {entry.url && (
+            <a className="source-link" href={entry.url} target="_blank" rel="noreferrer">
+              Buka halaman sumber
+            </a>
+          )}
+
           <div className="detail-grid">
             <section className="detail-section">
               <h3>Fact card</h3>

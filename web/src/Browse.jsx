@@ -6,8 +6,11 @@ export default function Browse({ onSelect }) {
   const [categories, setCategories] = useState([]);
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState({ q: "", category: "" });
+  const [offset, setOffset] = useState(0);
   const [entries, setEntries] = useState([]);
+  const [total, setTotal] = useState(0);
   const [status, setStatus] = useState("loading");
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -18,13 +21,15 @@ export default function Browse({ onSelect }) {
   }, []);
 
   useEffect(() => {
-    const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+    const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
     if (filters.q) params.set("q", filters.q);
     if (filters.category) params.set("category", filters.category);
 
+    const append = offset > 0;
     let cancelled = false;
-    setStatus("loading");
     setError(null);
+    if (append) setLoadingMore(true);
+    else setStatus("loading");
 
     fetch(`/api/entries?${params}`)
       .then(async (response) => {
@@ -34,23 +39,32 @@ export default function Browse({ onSelect }) {
       })
       .then((body) => {
         if (cancelled) return;
-        setEntries(body);
+        setTotal(body.total);
+        setEntries((previous) => (append ? [...previous, ...body.entries] : body.entries));
         setStatus("done");
       })
       .catch((err) => {
         if (cancelled) return;
         setError(err.message);
         setStatus("error");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingMore(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [filters]);
+  }, [filters, offset]);
+
+  function applyFilters(next) {
+    setOffset(0);
+    setFilters(next);
+  }
 
   function handleSubmit(event) {
     event.preventDefault();
-    setFilters({ q: query.trim(), category: filters.category });
+    applyFilters({ q: query.trim(), category: filters.category });
   }
 
   return (
@@ -65,7 +79,7 @@ export default function Browse({ onSelect }) {
         />
         <select
           value={filters.category}
-          onChange={(event) => setFilters({ ...filters, category: event.target.value })}
+          onChange={(event) => applyFilters({ ...filters, category: event.target.value })}
           aria-label="Filter kategori"
         >
           <option value="">Semua kategori</option>
@@ -97,6 +111,23 @@ export default function Browse({ onSelect }) {
           </li>
         ))}
       </ul>
+
+      {entries.length > 0 && (
+        <p className="browse-count">
+          Menampilkan {entries.length} dari {total} entri.
+        </p>
+      )}
+
+      {entries.length > 0 && entries.length < total && (
+        <button
+          type="button"
+          className="load-more"
+          onClick={() => setOffset(entries.length)}
+          disabled={loadingMore}
+        >
+          {loadingMore ? "Memuat..." : "Muat lebih banyak"}
+        </button>
+      )}
     </>
   );
 }
