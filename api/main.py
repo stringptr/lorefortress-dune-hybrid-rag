@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from qdrant_client import QdrantClient
 
 from scripts import config
+from scripts.graph import run_query
 from scripts.vector import search
 
 app = FastAPI(title="Dune Lore Retrieval", version="0.1.0")
@@ -31,6 +32,83 @@ class SearchResponse(BaseModel):
     hits: list[Hit]
 
 
+class Fact(BaseModel):
+    key: str
+    value: str
+
+
+class Relation(BaseModel):
+    relation: str
+    title: str
+    entry_id: str
+    is_entry: bool
+    kind: str | None = None
+    count: int | None = None
+
+
+class EntryDetail(BaseModel):
+    entry_id: str
+    title: str
+    subtitle: str | None = None
+    description: str | None = None
+    url: str | None = None
+    word_count: int | None = None
+    has_card: bool | None = None
+    categories: list[str]
+    authors: list[str]
+    facts: list[Fact]
+    outgoing: list[Relation]
+    incoming: list[Relation]
+
+
+ENTRY_QUERY = """
+MATCH (e:Entry {entry_id: $entry_id})
+OPTIONAL MATCH (e)-[:IN_CATEGORY]->(c:Category)
+OPTIONAL MATCH (e)-[:WRITTEN_BY]->(a:Author)
+RETURN e.title AS title, e.subtitle AS subtitle, e.description AS description,
+       e.url AS url, e.word_count AS word_count, e.has_card AS has_card,
+       collect(DISTINCT c.name) AS categories,
+       collect(DISTINCT a.name) AS authors
+"""
+
+FACTS_QUERY = """
+MATCH (e:Entry {entry_id: $entry_id})-[r:HAS_FACT]->(f:Fact)
+RETURN f.key AS key, f.value AS value
+ORDER BY r.ordinal
+"""
+
+OUTGOING_QUERY = """
+MATCH (e:Entry {entry_id: $entry_id})-[r]->(t)
+WHERE t:Entry OR t:Entity
+RETURN type(r) AS relation, coalesce(t.title, t.name) AS title,
+       coalesce(t.entry_id, t.entity_id) AS entry_id, t:Entry AS is_entry,
+       r.kind AS kind, r.count AS count
+ORDER BY relation, title
+LIMIT $limit
+"""
+
+INCOMING_QUERY = """
+MATCH (s:Entry)-[r]->(e:Entry {entry_id: $entry_id})
+RETURN type(r) AS relation, s.title AS title, s.entry_id AS entry_id,
+       true AS is_entry, r.kind AS kind, r.count AS count
+ORDER BY relation, title
+LIMIT $limit
+"""
+
+
+def load_entry_detail(entry_id: str, limit: int = 50) -> dict | None:
+    rows = run_query(ENTRY_QUERY, params={"entry_id": entry_id})
+    if not rows:
+        return None
+    return {
+        "entry_id": entry_id,
+        **rows[0],
+        "facts": run_query(FACTS_QUERY, params={"entry_id": entry_id}),
+        "outgoing": run_query(OUTGOING_QUERY, limit=limit, params={"entry_id": entry_id}),
+        "incoming": run_query(INCOMING_QUERY, limit=limit, params={"entry_id": entry_id}),
+    }
+
+
 @app.get("/api/health")
 def health() -> dict:
     try:
@@ -52,3 +130,14 @@ def search_endpoint(payload: SearchRequest) -> SearchResponse:
     except Exception as exc:  # noqa: BLE001 - Qdrant atau model bisa gagal kapan saja
         raise HTTPException(status_code=503, detail=f"Pencarian gagal: {exc}") from exc
     return SearchResponse(query=payload.query, hits=hits)
+
+
+@app.get("/api/entry/{entry_id}", response_model=EntryDetail)
+def entry_endpoint(entry_id: str) -> EntryDetail:
+    try:
+        detail = load_entry_detail(entry_id)
+    except Exception as exc:  # noqa: BLE001 - Neo4j bisa mati kapan saja
+        raise HTTPException(status_code=503, detail=f"Graph tidak bisa dibaca: {exc}") from exc
+    if detail is None:
+        raise HTTPException(status_code=404, detail=f"Entri {entry_id!r} tidak ditemukan")
+    return EntryDetail(**detail)

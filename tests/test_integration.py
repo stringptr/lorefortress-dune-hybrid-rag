@@ -35,3 +35,13 @@ def test_qdrant_collection_populated():
 
     client = QdrantClient(url=config.QDRANT_URL)
     assert client.count(config.QDRANT_COLLECTION).count > 0
+
+
+@pytest.mark.skipif(not _up(7687), reason="Neo4j not reachable on 7687")
+def test_entry_detail_reads_facts_and_relations():
+    from api.main import load_entry_detail
+
+    detail = load_entry_detail("abulurd-harkonnen")
+
+    assert detail and detail["title"]
+    assert any(fact["key"] == "Father" for fact in detail["facts"])

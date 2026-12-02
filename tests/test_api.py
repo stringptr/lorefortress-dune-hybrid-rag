@@ -1,3 +1,8 @@
+import pytest
+
+pytest.importorskip("fastapi")
+pytest.importorskip("httpx")
+
 from fastapi.testclient import TestClient
 
 from api import main
@@ -11,6 +16,30 @@ HIT = {
     "section": "lead",
     "text": "Arrakis is a desert planet.",
     "url": "https://www.lorefortress.com/dune/arrakis",
+}
+
+DETAIL = {
+    "entry_id": "arrakis",
+    "title": "Arrakis",
+    "subtitle": None,
+    "description": "A desert planet.",
+    "url": "https://www.lorefortress.com/dune/arrakis",
+    "word_count": 1200,
+    "has_card": True,
+    "categories": ["Planets"],
+    "authors": ["Someone"],
+    "facts": [{"key": "Type", "value": "Planet"}],
+    "outgoing": [
+        {
+            "relation": "MENTIONS",
+            "title": "Paul Atreides",
+            "entry_id": "paul-atreides",
+            "is_entry": True,
+            "kind": None,
+            "count": 3,
+        }
+    ],
+    "incoming": [],
 }
 
 
@@ -39,3 +68,33 @@ def test_search_failure_maps_to_503(monkeypatch):
 
     assert response.status_code == 503
     assert "qdrant down" in response.json()["detail"]
+
+
+def test_entry_detail_returns_graph_data(monkeypatch):
+    monkeypatch.setattr(main, "load_entry_detail", lambda entry_id: DETAIL)
+
+    response = client.get("/api/entry/arrakis")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["title"] == "Arrakis"
+    assert body["facts"][0]["key"] == "Type"
+    assert body["outgoing"][0]["entry_id"] == "paul-atreides"
+
+
+def test_missing_entry_returns_404(monkeypatch):
+    monkeypatch.setattr(main, "load_entry_detail", lambda entry_id: None)
+
+    assert client.get("/api/entry/does-not-exist").status_code == 404
+
+
+def test_entry_failure_maps_to_503(monkeypatch):
+    def boom(entry_id):
+        raise RuntimeError("neo4j down")
+
+    monkeypatch.setattr(main, "load_entry_detail", boom)
+
+    response = client.get("/api/entry/arrakis")
+
+    assert response.status_code == 503
+    assert "neo4j down" in response.json()["detail"]

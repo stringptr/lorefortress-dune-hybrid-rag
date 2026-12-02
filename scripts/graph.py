@@ -319,10 +319,10 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
     }
 
 
-def run_query(cypher: str, limit: int = 20) -> list[dict]:
+def run_query(cypher: str, limit: int = 20, params: dict | None = None) -> list[dict]:
     driver = GraphDatabase.driver(config.NEO4J_URI, auth=(config.NEO4J_USER, config.NEO4J_PASSWORD))
     try:
         with driver.session() as session:
-            return [dict(record) for record in session.run(cypher, {"limit": limit})]
+            return [dict(record) for record in session.run(cypher, {"limit": limit, **(params or {})})]
     finally:
         driver.close()

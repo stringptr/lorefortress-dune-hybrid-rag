@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import EntryDetail from "./EntryDetail.jsx";
+
 function formatScore(hit) {
   return typeof hit.rerank_score === "number" ? hit.rerank_score.toFixed(4) : hit.score.toFixed(4);
 }
@@ -12,6 +14,7 @@ export default function App() {
   const [status, setStatus] = useState("idle");
   const [hits, setHits] = useState([]);
   const [error, setError] = useState(null);
+  const [selected, setSelected] = useState(null);
 
   useEffect(() => {
     fetch("/api/health")
@@ -38,6 +41,7 @@ export default function App() {
       if (!response.ok) throw new Error(body.detail ?? `HTTP ${response.status}`);
 
       setHits(body.hits);
+      setSelected(null);
       setStatus("done");
     } catch (err) {
       setHits([]);
@@ -102,6 +106,14 @@ export default function App() {
         <main>
           {error && <p className="error">{error}</p>}
 
+          {selected && (
+            <EntryDetail
+              entryId={selected}
+              onClose={() => setSelected(null)}
+              onSelect={setSelected}
+            />
+          )}
+
           {status === "idle" && (
             <p className="empty">Masukkan pertanyaan untuk melihat passage yang paling relevan.</p>
           )}
@@ -117,11 +129,16 @@ export default function App() {
                   <span className="score">{formatScore(hit)}</span>
                 </div>
                 <p className="text">{hit.text}</p>
-                {hit.url && (
-                  <a href={hit.url} target="_blank" rel="noreferrer">
-                    Buka sumber
-                  </a>
-                )}
+                <div className="hit-actions">
+                  {hit.url && (
+                    <a href={hit.url} target="_blank" rel="noreferrer">
+                      Buka sumber
+                    </a>
+                  )}
+                  <button type="button" className="link" onClick={() => setSelected(hit.entry_id)}>
+                    Lihat detail
+                  </button>
+                </div>
               </li>
             ))}
           </ol>

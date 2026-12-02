@@ -456,3 +456,30 @@ Menambahkan UI React (Vite) dengan backend FastAPI untuk melihat hasil retrieval
 **File yang diubah:**
 - `api/main.py`, `api/__init__.py`, `tests/test_api.py`, `web/package.json`, `web/package-lock.json`, `web/vite.config.js`, `web/index.html`, `web/.gitignore`, `web/src/main.jsx`, `web/src/App.jsx`, `web/src/styles.css` (baru)
 - `scripts/vector.py`, `scripts/config.py`, `pyproject.toml`, `uv.lock`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-02 - 21:21 - Detail entri dan graph di UI
+
+**Commit:** belum di-commit (saran pesan: `feat(ui): show entry card and graph relations for a hit`)
+
+**Deskripsi:**
+Menambahkan endpoint `GET /api/entry/{entry_id}` yang membaca satu `Entry` dari Neo4j: header, fact card, relasi keluar, dan backlink. Di UI, setiap hasil pencarian punya tombol "Lihat detail" yang membuka panel berisi data itu, dan entri terkait di dalam panel bisa diklik untuk berpindah.
+
+**Catatan:**
+- `scripts/graph.run_query` sekarang menerima `params` selain `limit`, supaya `entry_id` dioper sebagai parameter Neo4j, bukan dirangkai ke string Cypher.
+- Empat query terpisah, bukan satu query besar: header, facts, relasi keluar, backlink. Tiap query dibatasi `LIMIT $limit` (default 50) karena supernode seperti Arrakis bisa punya banyak edge.
+- Relasi keluar menyertakan node `Entity`, tidak hanya `Entry`. Untuk `Entity`, judul diambil dari `name` dan tidak bisa diklik.
+- Neo4j mati dibalas 503 dengan pesan yang jelas. Entri tidak dikenal dibalas 404.
+- Test API dilewati otomatis lewat `importorskip` kalau grup `ui` belum dipasang, supaya `uv run pytest` tidak gagal saat koleksi test pada mesin yang hanya memakai CLI.
+
+**Hasil:**
+- Unit test: 22 lulus, 4 integration skip.
+- `npm run build` sukses (228 kB JS, 72 kB gzip).
+- Uji live dengan Neo4j mati: `/api/entry/arrakis` membalas 503 dengan pesan koneksi, `/api/health` tetap 200.
+- Panel detail belum dilihat di browser dengan data sungguhan karena Neo4j tidak berjalan di sini.
+
+**Temuan:**
+- Batch Cypher sempat membuat dua `OPTIONAL MATCH` berurutan menghasilkan produk kartesius antara kategori dan penulis; `collect(DISTINCT ...)` membuat hasilnya tetap benar.
+- Belum ada batas jumlah relasi di sisi UI selain scroll. Untuk supernode, 50 baris masih wajar.
+
+**File yang diubah:**
+- `api/main.py`, `web/src/EntryDetail.jsx` (baru), `web/src/App.jsx`, `web/src/styles.css`, `scripts/graph.py`, `tests/test_api.py`, `tests/test_integration.py`, `README.md`, `docs/PROGRESS.md`
