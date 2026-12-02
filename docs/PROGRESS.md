@@ -459,7 +459,7 @@ Menambahkan UI React (Vite) dengan backend FastAPI untuk melihat hasil retrieval
 
 ## 2026-12-02 - 21:21 - Detail entri dan graph di UI
 
-**Commit:** belum di-commit (saran pesan: `feat(ui): show entry card and graph relations for a hit`)
+**Commit:** 3e18752
 
 **Deskripsi:**
 Menambahkan endpoint `GET /api/entry/{entry_id}` yang membaca satu `Entry` dari Neo4j: header, fact card, relasi keluar, dan backlink. Di UI, setiap hasil pencarian punya tombol "Lihat detail" yang membuka panel berisi data itu, dan entri terkait di dalam panel bisa diklik untuk berpindah.
