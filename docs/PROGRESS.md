@@ -209,3 +209,29 @@ Menambahkan helper `scripts/progress.py` (pembungkus tqdm) dan memasang progress
 - `scripts/scrape.py`, `scripts/parse.py`, `scripts/vector.py`, `scripts/llm.py`, `scripts/graph.py`
 - `scripts/stats.py`, `scripts/query.py`, `scripts/retrieval.py`, `scripts/gold.py`
 - `tests/test_progress.py` (baru), `pyproject.toml`, `uv.lock`, `README.md`
+
+## 2026-12-02 - 15:21 - Sheet anotasi manual untuk anotator A dan B
+
+**Commit:** dc83a97
+
+**Deskripsi:**
+Menambahkan `hybridrag gold sheets` yang membuat `gold/annotation_a.csv` dan `gold/annotation_b.csv` berisi 109 kandidat dengan kolom yang sama seperti anotator LLM, ditambah `draft_question`, `seed_entry_ids`, `seed_evidence`, dan `context` fakta kartu. Menambahkan `hybridrag gold check` untuk memeriksa verdict kosong, slug tak dikenal, dan qid duplikat, serta panduan `gold/ANNOTATION_GUIDE.md`.
+
+**Catatan:**
+- Sheet dibuat dari `gold/candidates.csv` versi polished yang sedang ada; file itu tidak ikut di-commit karena masih perubahan pengguna.
+- `gold sheets` menolak menimpa sheet yang sudah berisi kecuali `--force`.
+- Anotasi manual dan `gold annotate` memakai path yang sama; jangan menjalankan keduanya untuk anotator yang sama.
+- Kolom inti identik dengan `ANNOTATION_FIELDS`, jadi `gold merge` langsung membaca hasil manual.
+
+**Hasil:**
+- 109 baris per sheet, 210 KB; semua field anotasi kosong dan `check` melaporkan 109 verdict kosong tanpa slug asing.
+- Konteks memakai budget per entry agar semua slug seed tetap terlihat; baris fan-out besar (hingga 202 seed) diberi catatan khusus di panduan.
+- Unit test: 43 lulus, 3 integration skip.
+
+**Temuan:**
+- Delapan kandidat list/aggregation punya 90–202 seed (fan-out `MENTIONS`/`RELATED_TO`). Ini terlalu besar untuk anotasi manual dan perlu dipertimbangkan untuk di-drop atau dibatasi di generator berikutnya.
+
+**File yang diubah:**
+- `scripts/gold.py`, `scripts/cli.py`, `tests/test_gold.py`
+- `gold/annotation_a.csv`, `gold/annotation_b.csv`, `gold/ANNOTATION_GUIDE.md`
+- `README.md`
