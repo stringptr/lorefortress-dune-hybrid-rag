@@ -19,6 +19,24 @@ Response Relevancy: Seberapa relevan jawaban terhadap pertanyaan.
 Context Precision: Seberapa baik konteks yang relevan diprioritaskan dalam hasil retrieval.
 Context Recall: Seberapa lengkap informasi yang diperlukan berhasil ditemukan.
 
+## Keputusan Terkunci dan Konfigurasi
+
+Keputusan berikut sudah final; parameter yang bisa diubah dibaca dari `.env` dan dapat dioverride lewat flag CLI.
+
+| Komponen | Keputusan | Default / catatan |
+|---|---|---|
+| Graph DB | Neo4j (community) | `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` |
+| Vector DB | Qdrant `v1.20.2`, HTTP 6333 | `QDRANT_URL`, `QDRANT_COLLECTION=chunks`; cosine, dimensi mengikuti model |
+| Embedding | `BAAI/bge-base-en-v1.5` (fastembed, 768-d) | satu model untuk semua eksperimen (`EMBED_MODEL`) |
+| LLM ekstraksi & generator | `qwen3:1.7b` via Ollama (OpenAI-compatible), suhu 0 | `LLM_MODEL`; cache per halaman |
+| LLM judge RAGAS | wajib berbeda dari generator | `RAGAS_JUDGE_MODEL` (default `qwen3:8b`) |
+| Chunking | configurable | `CHUNK_TARGET=700` karakter, `CHUNK_OVERLAP=0`; flag `embed --chunk-target/--chunk-overlap` |
+| Rerank | configurable, default nonaktif | `RERANK_ENABLED=false`, `RERANK_MODEL=BAAI/bge-reranker-base`; flag `ask --rerank/--no-rerank` |
+| Orkestrasi | pipeline kustom Python (`scripts/`) | bukan LlamaIndex/LangChain, agar latensi per tahap terukur |
+| Data | lokal, `data/` gitignored | korpus tidak diredistribusi |
+
+Catatan chunking: slide dosen menyebut 300–500 token + overlap. Default 700 karakter (≈175 token) adalah granularitas per-section; untuk memenuhi target token, set `CHUNK_TARGET=1400–2000` dan `CHUNK_OVERLAP=200`, lalu laporkan nilai yang dipakai bersama hasil.
+
 ## A. Penilaian Kelayakan Data
 
 **Kesimpulan: layak, dengan skor sekitar 8/10**, dengan beberapa catatan yang harus ditangani sejak awal.
@@ -36,9 +54,9 @@ Context Recall: Seberapa lengkap informasi yang diperlukan berhasil ditemukan.
 ### Risiko dan Kelemahan (Perlu Diwaspadai)
 
 1. **Kontaminasi pengetahuan LLM.** Dune sangat terkenal, jadi LLM bisa menjawab dengan benar dari memori parametrik tanpa konteks. Akibatnya Faithfulness dan Answer Accuracy bisa menyesatkan, dan keunggulan Graph RAG bisa tidak terlihat. **Solusi:** tambahkan baseline *closed-book* (tanpa retrieval), dan prompt generator dengan aturan "jawab hanya dari konteks". Beberapa pertanyaan sebaiknya diarahkan ke detail obscure atau spesifik wiki yang tidak mungkin dihafal LLM.
-2. **Ukuran data belum diketahui.** Sebelum lanjut, cek jumlah halaman, total token, dan jumlah entitas perkiraan. Jika terlalu kecil (<300 halaman atau <200k token), pertumbuhan node/edge tidak akan terlihat jelas dan perlu augmentasi. Jika terlalu besar, biaya ekstraksi LLM membengkak.
-3. **Legal dan etika.** Lore Fortress adalah situs penggemar, dan Dune adalah IP berhak cipta. Cek ToS/robots.txt situs, gunakan data hanya untuk riset non-komersial, **jangan redistribusi dataset mentah** ke repositori publik (cukup bagikan skrip, ID, dan pertanyaan evaluasi), dan cantumkan sitasi sumber di laporan.
-4. **Kualitas teks scrape.** Cek sisa boilerplate (navigasi, iklan, footer), duplikasi halaman, dan konten spoiler atau timeline yang saling bertentangan antar buku.
+2. **Ukuran data sudah diukur.** 433 halaman `/dune`, 488.196 kata (≈650 ribu token), 4.930 chunk, 253 halaman dengan kartu fakta (1.364 baris fakta), 116 edge semantik kartu. Ukuran ini cukup untuk eksperimen E5 (subset 25/50/100%) tanpa augmentasi sintetis.
+3. **Legal dan etika — sudah ditangani.** `robots.txt` mengizinkan crawl; ToS melarang scraping wholesale, redistribusi, dan training model. Korpus disimpan lokal di `data/` (gitignored); repo hanya berisi skrip, ID, dan gold set. `data/raw/manifest.json` menyimpan `source_url`, `author`, waktu ambil, dan hash.
+4. **Kualitas teks scrape.** Parser hanya mengambil `.prose-article`, TL;DR, dan FAQ (bukan navigasi/iklan/footer); body coverage 100% dari 433 halaman, 0 kegagalan JSON-LD. Kartu fakta diambil dari JSON-LD `about.additionalProperty`, bukan dari HTML tampilan.
 5. **Satu sumber saja.** Bias gaya penulisan dan keterbatasan generalisasi. Ini cukup dicatat sebagai *limitation*, tidak perlu diperbaiki.
 
 ---
@@ -68,91 +86,99 @@ Context Recall: Seberapa lengkap informasi yang diperlukan berhasil ditemukan.
 ## C. Arsitektur Sistem
 
 ```
-[Scraped HTML/Text]
+[Scraped HTML]
       │
       ▼
- 1. Preprocessing (cleaning, dedup, chunking 300–500 token + overlap)
+ 1. Preprocessing (JSON-LD fact card, prose sections, FAQ; chunking configurable)
       │
-      ├──────────────► 2a. Embedding ──► Vector Index (Neo4j vector index)
+      ├────────► 2a. Embedding bge-base (768-d) ──► Qdrant (payload: entry_id, section, text)
       │
-      └──────────────► 2b. LLM Extraction (entity + relation, schema-guided)
-                              │
-                              ▼
-                      3. Entity Resolution (alias merge, normalisasi)
-                              │
-                              ▼
-                      4. Knowledge Graph (Neo4j)
-                      (Chunk ↔ Entity ↔ Entity)
+      └────────► 2b. LLM extraction qwen3:1.7b (schema-guided, cache per halaman,
+                        │                         validasi evidence verbatim)
+                        ▼
+                 3. Entity resolution (judul/slug exact + alias "Other names")
+                        │
+                        ▼
+                 4. Neo4j (Entry, Fact, Category, Author, Source, Entity)
+                    Chunk tidak menjadi node; jembatan ke Qdrant = entry_id
 
- ─────────────────────  QUERY TIME  ─────────────────────
- Query ─► Query analysis (entity linking)
-           ├─ Vector retriever (top-k chunk)
-           ├─ Graph retriever (entity seed → k-hop traversal → chunk/triple)
-           └─ Hybrid retriever (vector seeds + graph expansion, fusi RRF)
-                      │
-                      ▼
-              Reranking / context assembly
-                      │
-                      ▼
-              LLM Generator ──► Jawaban + sitasi chunk
-                      │
-                      ▼
-              Evaluator (Recall@K, MRR, RAGAS, latency logger)
+─────────────────────  QUERY TIME  ─────────────────────
+Query ─► entity linking
+          ├─ Vector retriever (Qdrant top-k)
+          ├─ Graph retriever (seed → k-hop Cypher → chunk via filter entry_id)   [belum]
+          └─ Hybrid (RRF vector + graph)                                          [belum]
+                    │
+                    ▼
+          Rerank opsional (cross-encoder, RERANK_ENABLED)                         [configurable]
+                    │
+                    ▼
+          LLM generator qwen3:1.7b (context-only) → jawaban + sitasi entry/chunk  [belum]
+                    │
+                    ▼
+          Evaluator (Recall@K, MRR, RAGAS, latency logger)                        [belum]
 ```
 
-**Stack yang disarankan:**
+**Stack final:**
 
-- Bahasa: Python
-- DB: Neo4j (graph + vector index). Alternatif: Qdrant + Neo4j, kalau ingin membandingkan DB terpisah
-- Embedding: `bge-base` (tetapkan satu untuk semua eksperimen)
-- LLM ekstraksi & generator: satu model tetap, suhu 0. Gunakan model berbeda untuk judge RAGAS agar tidak bias terhadap diri sendiri
-- Orkestrasi: LlamaIndex atau LangChain, atau pipeline kustom (lebih mudah diukur latensinya)
-- Evaluasi: RAGAS, pandas, scipy
-- Logging: waktu per tahap (embedding, vector search, traversal, LLM)
+- Bahasa: Python 3.12 dengan `uv`.
+- Graph: Neo4j di `localhost:7687`; vector: Qdrant di `localhost:6333` (HTTP), keduanya lewat `compose.yaml` (rootless Podman).
+- Embedding: `BAAI/bge-base-en-v1.5` via fastembed, 768-d, cosine.
+- LLM ekstraksi & generator: `qwen3:1.7b` via Ollama OpenAI-compatible, suhu 0.
+- LLM judge RAGAS: `RAGAS_JUDGE_MODEL` (default `qwen3:8b`), wajib berbeda dari generator.
+- Orkestrasi: pipeline kustom (`scripts/`), tanpa framework agent.
+- Evaluasi: RAGAS, pandas, scipy (ditambahkan saat modul evaluasi dibuat).
+- Logging: waktu per tahap (embedding, vector search, traversal, fusi, LLM).
 
 ---
 
 ## D. Desain Graph
 
+Skema mengikuti bentuk data sumber: setiap halaman punya kartu fakta key/value yang tidak seragam, sehingga node generik `Entry` + `Fact` lebih tepat daripada delapan label bertipe.
+
 ### Skema Node
 
-| Label | Contoh | Properti kunci |
+| Label | Isi | Properti kunci |
 |---|---|---|
-| `Character` | Paul Atreides | name, aliases[], description |
-| `House` | House Atreides | name, motto |
-| `Planet` | Arrakis | name, type |
-| `Organization` | Bene Gesserit, Spacing Guild | name |
-| `Event` | Battle of Arrakeen | name, era |
-| `Concept` | Spice Melange, Kwisatz Haderach | name |
-| `Book` | Dune (1965) | title, year |
-| `Chunk` | potongan teks | id, text, embedding, source_url |
+| `Entry` | 433 halaman; tipe dibaca dari kategori | `entry_id` (slug), `title`, `subtitle`, `description`, `url`, `published`, `modified`, `has_card`, `word_count` |
+| `Fact` | satu baris kartu `(key, value)`, dipakai bersama antar entry | `fact_id`, `key`, `value` |
+| `Category` | 33 nilai `articleSection` (Characters, Great Houses, Planets, ...) | `name` |
+| `Author` | penulis halaman | `name` |
+| `Source` | buku/sumber yang dikutip | `name`, `description` |
+| `Entity` | hanya mode LLM: nama yang tidak cocok dengan entry mana pun | `entity_id`, `name` |
+
+Chunk tidak disimpan sebagai node Neo4j. Chunk hidup di Qdrant dengan payload `entry_id`, `title`, `section`, `text`, `url`; graph↔vector dihubungkan lewat `entry_id` (filter Qdrant), bukan edge `MENTIONS` chunk→entity.
 
 ### Skema Relasi
 
-| Relasi | Arah | Contoh |
-|---|---|---|
-| `PARENT_OF` | Character→Character | Leto → Paul |
-| `SPOUSE_OF` | Character↔Character | Leto — Jessica |
-| `MEMBER_OF` | Character→House/Org | Jessica → Bene Gesserit |
-| `RULES` | Character→Planet/House | Leto → Caladan |
-| `ENEMY_OF` / `ALLIED_WITH` | Entity↔Entity | Atreides — Harkonnen |
-| `LOCATED_ON` | Entity→Planet | Arrakeen → Arrakis |
-| `PARTICIPATED_IN` | Character→Event | Paul → Battle of Arrakeen |
-| `ALIAS_OF` | Entity→Entity | Muad'Dib → Paul |
-| `MENTIONS` | Chunk→Entity | **jembatan graph ↔ vector** |
-| `NEXT` | Chunk→Chunk | urutan dokumen (opsional) |
+| Relasi | Arah | Sumber | Contoh |
+|---|---|---|---|
+| `HAS_FACT` | Entry→Fact | kartu | Abulurd → (Father, Quentin Butler) |
+| `IN_CATEGORY` | Entry→Category | JSON-LD | House Atreides → Great Houses |
+| `WRITTEN_BY` | Entry→Author | halaman | Arrakis → Michael |
+| `CITES` | Entry→Source | JSON-LD citation | Abulurd → Dune (appendix) |
+| `MENTIONS` | Entry→Entry | prose links | Abulurd → Vorian Atreides |
+| `RELATED_TO` | Entry→Entry | followed-from / mentioned-in | `kind` = followed_from / mentioned_in |
+| `HAS_FATHER`, `HAS_MOTHER`, `HAS_GRANDFATHER`, `HAS_GRANDMOTHER`, `HAS_MENTOR` | Entry→Entry | kartu | Abulurd → Quentin Butler |
+| `MEMBER_OF_HOUSE` | Entry→Entry | kartu (House/allegiance) | Abulurd → House Harkonnen |
+| `HAS_ENEMY` | Entry→Entry | kartu | House Atreides → House Harkonnen |
+| `LOCATED_IN`, `PART_OF_SYSTEM` | Entry→Entry | kartu | Arrakis → Canopus |
+| `RULED`, `FOUNDED`, `LED`, `HAS_SPECIES` | Entry→Entry | kartu | Paul → House Atreides |
+| `ALLY_OF`, `CHILD_OF`, `SIBLING_OF`, `KILLED_BY`, `PARTICIPATED_IN`, `OCCURRED_AT` | Entry/Entity | LLM | Paul → Battle of Arrakeen |
 
-**Prinsip desain:**
+Total 19 tipe relasi semantik + 6 relasi struktural. Batas "10–15" pada rancangan awal tidak dipertahankan karena kartu fakta sudah terstruktur dan tipe tambahan dibutuhkan untuk evaluasi multi-hop.
 
-- Batasi **8–10 tipe node dan 10–15 tipe relasi** agar ekstraksi konsisten dan mudah dievaluasi.
-- Setiap triple menyimpan `source_chunk_id` untuk *provenance*, sehingga hasil graph bisa dikembalikan ke teks sumber dan dinilai dengan metrik retrieval chunk.
-- Buat index pada `name`, `aliases`, dan vector index pada `Chunk.embedding` (dan opsional pada deskripsi entitas).
+**Provenance dan index:**
+
+- Edge kartu menyimpan `kind='card'`, `key`, `value`.
+- Edge LLM menyimpan `source='llm'`, `confidence`, `evidence` (verbatim), `section`, `model`; nama yang tidak cocok menjadi node `Entity`.
+- Constraint unik: `Entry.entry_id`, `Fact.fact_id`, `Category.name`, `Author.name`, `Source.name`, `Entity.entity_id`; index `Fact.key`.
+- Qdrant: HNSW cosine, dimensi mengikuti model; query graph→vector memakai filter payload `entry_id`.
 
 ### Strategi Retrieval
 
-1. **Vector:** embed query → top-k chunk.
-2. **Graph:** LLM atau entity linker mengenali entitas query → cari node seed → traversal 1–3 hop (Cypher) → kumpulkan triple dan chunk terhubung via `MENTIONS`.
-3. **Hybrid:** vector top-k sebagai seed → ekspansi tetangga di graph → gabungkan dengan *Reciprocal Rank Fusion* → rerank → ambil top-k akhir.
+1. **Vector:** embed query → top-k chunk Qdrant.
+2. **Graph:** entity linking (judul/slug/alias) → node seed → traversal 1–3 hop → entry target → chunk via filter `entry_id`. *Belum diimplementasikan.*
+3. **Hybrid:** kandidat vector + kandidat graph → Reciprocal Rank Fusion → rerank opsional → top-k. *Belum diimplementasikan.*
 
 ---
 
@@ -179,6 +205,20 @@ Context Recall: Seberapa lengkap informasi yang diperlukan berhasil ditemukan.
 | E8 *(tambahan)* | Ablasi | tanpa entity resolution, tanpa rerank, tanpa chunk-link | Δ metrik | Menunjukkan kontribusi tiap komponen |
 | E9 *(tambahan)* | Closed-book baseline | tanpa retrieval | Accuracy, Faithfulness | Mengukur kontaminasi pengetahuan LLM |
 
+### Status Implementasi
+
+| Eksperimen | Status | Bukti / modul |
+|---|---|---|
+| E1 Vector vs Graph vs Hybrid | sebagian | `embed`, `ask` (vector) sudah ada; retriever graph/hybrid + skrip Recall@K/MRR belum |
+| E2 Single vs Multi-hop | belum | butuh generator + gold query ber-hop |
+| E3 Graph traversal | belum | butuh benchmark Cypher depth 1/2/3 |
+| E4 End-to-end latency | belum | butuh logger per tahap |
+| E5 Pertumbuhan graph | sebagian | `load --limit` dan `embed --limit` sudah ada; storage report ada di `stats` |
+| E6 Ekstraksi P/R | sebagian | `enrich` + cache + validasi evidence sudah ada; gold anotasi & skor P/R belum |
+| E7 RAGAS | belum | butuh modul evaluasi + `RAGAS_JUDGE_MODEL` |
+| E8 Ablasi | belum | menunggu E1/E7 |
+| E9 Closed-book | belum | butuh generator |
+
 ### Kontrol Metodologi
 
 - Embedding, LLM generator, prompt, suhu, dan hardware **dijaga tetap** antar kondisi.
@@ -189,18 +229,21 @@ Context Recall: Seberapa lengkap informasi yang diperlukan berhasil ditemukan.
 
 ---
 
-## F. Rencana Pelaksanaan (±12 Minggu)
+## F. Rencana Pelaksanaan
 
-| Minggu | Aktivitas | Output |
-|---|---|---|
-| 1–2 | Audit data scrape, tentukan scope kanon, studi literatur, setup lingkungan | Statistik korpus, daftar pustaka awal |
-| 3 | Cleaning, chunking, embedding, vector baseline | Vector RAG berjalan |
-| 4–5 | Desain skema, ekstraksi LLM, entity resolution, load ke Neo4j | KG v1 |
-| 6 | Anotasi gold set (query + ekstraksi) | Dataset evaluasi |
-| 7–8 | Implementasi Graph & Hybrid retriever, eksperimen E1, E2, E7 | Hasil retrieval & generatif |
-| 9 | Eksperimen E3, E4, E5 (latensi & skala) | Hasil performa |
-| 10 | E6, E8, E9, analisis statistik | Hasil lengkap |
-| 11–12 | Penulisan laporan/paper, visualisasi, finalisasi repo | Laporan akhir |
+Rencana 12 minggu dipadatkan menjadi **1 minggu** untuk tiga anggota; rincian peran dan timeline harian ada di [`TASK_SPLIT.md`](TASK_SPLIT.md). Status saat ini:
+
+| Tahap | Status |
+|---|---|
+| Audit data & statistik korpus | selesai (433 halaman, 488.196 kata) |
+| Cleaning, parsing, chunking, embedding, vector baseline | selesai (`scrape`, `parse`, `embed`, `ask`) |
+| Skema graph, load Neo4j, kartu fakta | selesai (`load`) |
+| Ekstraksi relasi LLM + cache + validasi | selesai (`enrich`); kualitas belum diukur (E6) |
+| Entity resolution alias | sebagian (exact title + "Other names"); kamus alias manual belum |
+| Graph & Hybrid retriever | belum |
+| Generator + closed-book | belum |
+| Gold dataset + evaluasi (Recall/MRR/RAGAS/latensi) | belum |
+| Benchmark pertumbuhan & laporan | belum |
 
 ---
 
@@ -218,6 +261,9 @@ Context Recall: Seberapa lengkap informasi yang diperlukan berhasil ditemukan.
 | Variabilitas judge RAGAS | Skor tidak stabil | Suhu 0, ulang beberapa kali, validasi manual sampel |
 | Isu hak cipta/ToS | Masalah etika | Riset non-komersial, tidak redistribusi data mentah, sitasi sumber |
 | Graph traversal meledak (supernode seperti "Arrakis") | Latensi tinggi | Batas depth, batas branching, filter tipe relasi |
+| Kapabilitas generator `qwen3:1.7b` terbatas | Jawaban generatif dan skor RAGAS rendah; keunggulan Hybrid sulit terlihat | Laporkan sebagai limitation, prompt context-only, judge berbeda, uji closed-book; model generator lebih besar hanya sebagai ablation terpisah |
+| VRAM 4–6 GB per laptop | Generator/judge besar tidak bisa berjalan bersamaan | Generator 1.7b + embedding base; judge 8b hanya di host 6 GB+ atau via API; semua configurable |
+| Chunking default ≠ slide dosen | Hasil tidak sesuai spesifikasi 300–500 token | `CHUNK_TARGET`/`CHUNK_OVERLAP` configurable; set 1400–2000/200 untuk ≈300–500 token dan laporkan nilainya |
 
 ---
 
@@ -244,12 +290,10 @@ Mohon verifikasi detail sitasi (tahun, venue, judul persis) sebelum dimasukkan k
 
 ---
 
-## I. Langkah Selanjutnya
+## I. Status dan Jawaban
 
-Agar rencana ini bisa dipertajam, beri tahu saya:
+1. **Statistik data:** 433 halaman HTML (cached di `data/raw/`), 488.196 kata (≈650 ribu token), output terstruktur `data/parsed/entries.jsonl`; 4.930 chunk, 253 kartu fakta, 1.364 baris fakta.
+2. **LLM dan sumber daya:** generator/ekstraksi `qwen3:1.7b` lokal via Ollama; judge RAGAS configurable (default `qwen3:8b`); embedding `bge-base-en-v1.5`; target hardware RTX 3050 4–6 GB per anggota, pengukuran latensi hanya di satu host.
+3. **Luaran:** laporan + repo; timeline 1 minggu sesuai `TASK_SPLIT.md`.
 
-1. **Statistik data hasil scrape:** jumlah halaman, total token/kata, dan format (HTML/JSON/teks).
-2. **LLM dan sumber daya** yang akan dipakai (API berbayar, model lokal, spesifikasi GPU/RAM).
-3. **Jenis luaran:** laporan, paper, atau keduanya, dan apakah ada batas waktu.
-
-Setelah itu saya bisa membantu menyusun prompt ekstraksi, skrip Cypher/Neo4j, template gold dataset, atau kode evaluasi RAGAS.
+Langkah implementasi berikutnya: (a) retriever graph & hybrid + RRF, (b) generator context-only + closed-book, (c) evaluator Recall@K/MRR/RAGAS + logger latensi, (d) gold query set dan anotasi ekstraksi, (e) benchmark E3/E5.

@@ -1,4 +1,4 @@
-# lostmediawiki-hybrid-rag
+# hybrid-rag
 
 Graph + vector pipeline over the [Lore Fortress](https://www.lorefortress.com/dune) Dune entries.
 
@@ -15,26 +15,27 @@ Graph + vector pipeline over the [Lore Fortress](https://www.lorefortress.com/du
 ## Prerequisites
 
 - Python 3.12 and `uv`
-- A Docker host with the services in `compose.yaml` (Neo4j, Qdrant, optional Ollama)
+- A container host with the services in `compose.yaml` (Neo4j, Qdrant, optional Ollama); works with rootless Podman (`podman compose`)
 
 ```sh
 cp .env.example .env      # set NEO4J_PASSWORD (8+ chars)
-docker compose up -d
+podman compose up -d      # or: docker compose up -d
 uv sync
 ```
 
 ## Pipeline
 
 ```sh
-uv run lostmediawiki scrape                 # all /dune entry pages into data/raw
-uv run lostmediawiki parse                  # -> data/parsed/entries.jsonl
-uv run lostmediawiki load                   # card facts + prose links (structured mode)
-uv run lostmediawiki embed                  # chunks -> Qdrant
-uv run lostmediawiki enrich --limit 10      # optional prose relations via LLM
-uv run lostmediawiki load --relations both  # add LLM edges (--reset for a clean load)
-uv run lostmediawiki ask "Harkonnen Atreides feud"
-uv run lostmediawiki stats
-uv run lostmediawiki verify
+hybridrag scrape                 # all /dune entry pages into data/raw
+hybridrag parse                  # -> data/parsed/entries.jsonl
+hybridrag load                   # card facts + prose links (structured mode)
+hybridrag embed                  # chunks -> Qdrant
+hybridrag enrich --limit 10      # optional prose relations via LLM
+hybridrag load --relations both  # add LLM edges (--reset for a clean load)
+hybridrag ask "Harkonnen Atreides feud"
+hybridrag ask "Harkonnen Atreides feud" --rerank   # opt-in cross-encoder
+hybridrag stats
+hybridrag verify
 ```
 
 Every command accepts `--limit N` for a pilot. `scrape` resumes from cached files.
@@ -48,8 +49,25 @@ Extraction modes:
 LLM mode uses any OpenAI-compatible endpoint. The compose file ships Ollama; pull the model first:
 
 ```sh
-docker compose exec ollama ollama pull qwen2.5:7b-instruct
+podman compose exec ollama ollama pull qwen3:1.7b
+podman compose exec ollama ollama pull qwen3:8b   # RAGAS judge only
 ```
+
+## Configuration
+
+Set these in `.env` (see `.env.example`); CLI flags override where available.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `EMBED_MODEL` | `BAAI/bge-base-en-v1.5` | fastembed model; Qdrant dimension follows it |
+| `CHUNK_TARGET` | `700` | chunk size in characters (`embed --chunk-target`) |
+| `CHUNK_OVERLAP` | `0` | overlap in characters (`embed --chunk-overlap`) |
+| `RERANK_ENABLED` | `false` | cross-encoder rerank (`ask --rerank/--no-rerank`) |
+| `RERANK_MODEL` | `BAAI/bge-reranker-base` | reranker model |
+| `LLM_MODEL` | `qwen3:1.7b` | extraction and generator |
+| `RAGAS_JUDGE_MODEL` | `qwen3:8b` | RAGAS judge, must differ from the generator |
+
+Changing `EMBED_MODEL` or the chunking settings requires `embed --recreate`.
 
 ## Notes
 

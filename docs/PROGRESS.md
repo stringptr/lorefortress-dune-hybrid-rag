@@ -55,3 +55,29 @@ Menghapus `EMBED_DIM` dan menurunkan dimensi vektor dari model fastembed itu sen
 
 **File yang diubah:**
 - `scripts/config.py`, `scripts/vector.py`, `.env.example`, `README.md`
+
+## 2026-12-02 - 06:41 - Selaraskan dokumen dengan implementasi dan konfigurasi
+
+**Commit:** af4d3dd
+
+**Deskripsi:**
+Memperbarui `PROJECT_OVERVIEW.md` dan `TASK_SPLIT.md` agar sesuai kondisi project: Qdrant + Neo4j, embedding `bge-base-en-v1.5`, generator/ekstraksi `qwen3:1.7b`, skema `Entry`/`Fact`, dan status eksperimen. Chunking, judge RAGAS, dan rerank dijadikan parameter `.env`/flag CLI, lalu README disesuaikan.
+
+**Catatan:**
+- Hanya bagian "Ketentuan Project" yang berasal dari dosen; batas 10–15 relasi adalah teks rencana sendiri, jadi 19 tipe dipertahankan dan dijelaskan.
+- `.env` pengguna tidak di-commit; `.env.example` memuat default baru.
+- Model dan DB tidak diubah (keputusan terkunci).
+
+**Hasil:**
+- Unit test: 16 lulus, 3 integration skip.
+- Chunk default tetap 4.930 (target 700 karakter, overlap 0).
+- `embed --chunk-target/--chunk-overlap`, `ask --rerank/--no-rerank`, dan `RAGAS_JUDGE_MODEL` tersedia.
+
+**Temuan:**
+- Dokumen lama mengklaim Neo4j vector index, delapan label node bertipe, dan edge `MENTIONS` chunk→entity; implementasi sebenarnya memakai Qdrant + payload `entry_id` dan `MENTIONS` Entry→Entry.
+- Generator 1.7b berisiko membatasi skor RAGAS; dicatat sebagai limitation dengan judge berbeda dan baseline closed-book.
+
+**File yang diubah:**
+- `docs/PROJECT_OVERVIEW.md`, `docs/TASK_SPLIT.md`, `README.md`
+- `scripts/config.py`, `scripts/parse.py`, `scripts/vector.py`, `scripts/cli.py`, `scripts/query.py`
+- `tests/test_chunk.py`, `.env.example`
