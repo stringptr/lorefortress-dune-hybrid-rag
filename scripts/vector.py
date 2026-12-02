@@ -115,11 +115,27 @@ def embed(
     }
 
 
-def chunks_for_entries(entry_ids: list[str], per_entry: int = 2) -> list[dict]:
-    """Graph-to-chunk bridge: fetch stored chunks for ranked entry ids."""
+def chunks_for_entries(entry_ids: list[str], per_entry: int = 2, query: str | None = None) -> list[dict]:
+    """Graph-to-chunk bridge: fetch chunks for ranked entry ids.
+
+    With `query`, each entry contributes its most relevant chunks (per-entry ANN search);
+    without it, scroll order (arbitrary) is used.
+    """
     if not entry_ids or per_entry <= 0:
         return []
     client = QdrantClient(url=config.QDRANT_URL)
+    if query:
+        model = TextEmbedding(model_name=config.EMBED_MODEL)
+        vector = next(iter(model.embed([query]))).tolist()
+        chunks: list[dict] = []
+        for entry_id in entry_ids:
+            single = Filter(must=[FieldCondition(key="entry_id", match=MatchAny(any=[entry_id]))])
+            points = client.query_points(
+                config.QDRANT_COLLECTION, query=vector, query_filter=single, limit=per_entry
+            ).points
+            chunks.extend(point.payload for point in points)
+        return chunks
+
     records, _ = client.scroll(
         config.QDRANT_COLLECTION,
         scroll_filter=Filter(must=[FieldCondition(key="entry_id", match=MatchAny(any=entry_ids))]),

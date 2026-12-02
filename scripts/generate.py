@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import time
 
@@ -11,18 +12,21 @@ from . import config, progress, retrieval
 from .vector import chunks_for_entries
 
 # qwen3 spends the whole token budget on <think> unless disabled; /no_think is its soft switch.
+# Structured output is the reliable switch: Ollama disables thinking for JSON responses.
 THINK_SUFFIX = "\n/no_think"
 THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
 
 RAG_SYSTEM = """You answer questions about the Dune universe using ONLY the numbered context.
+Return JSON only, shaped {{"answer": str}}.
 Rules:
-- Answer in one short sentence, in your own words.
-- End with the entry title you used in parentheses.
-- If the context does not contain the answer, reply exactly: {no_context}
+- "answer" is one short sentence, in your own words.
+- End "answer" with the entry title you used in parentheses.
+- If the context does not contain the answer, set "answer" to exactly: {no_context}
 - Never add facts that are not in the context."""
 
 CLOSED_BOOK_SYSTEM = """You answer questions about the Dune universe from your own knowledge.
-Answer in one short sentence. Do not claim to have read any document."""
+Return JSON only, shaped {"answer": str}. "answer" is one short sentence.
+Do not claim to have read any document."""
 
 NO_CONTEXT = "I don't know from the given context."
 MODES = ("rag", "closed-book")
@@ -51,18 +55,36 @@ def _strip_think(text: str | None) -> str:
     return THINK_RE.sub("", text).strip()
 
 
-def _chat(client: OpenAI, model: str, system: str, prompt: str, max_tokens: int = 300) -> str:
+def _parse_json(raw: str | None) -> dict:
+    try:
+        payload = json.loads(raw or "{}")
+        return payload if isinstance(payload, dict) else {}
+    except json.JSONDecodeError:
+        return {}
+
+
+def _chat(client: OpenAI, model: str, system: str, prompt: str, max_tokens: int = 400) -> str:
     messages = [
         {"role": "system", "content": system + THINK_SUFFIX},
         {"role": "user", "content": prompt},
     ]
     for _ in range(2):
-        response = client.chat.completions.create(
-            model=model, messages=messages, temperature=0, max_tokens=max_tokens
-        )
-        answer = _strip_think(response.choices[0].message.content)
-        if answer:
-            return answer
+        try:
+            response = client.chat.completions.create(
+                model=model, messages=messages, temperature=0, max_tokens=max_tokens,
+                response_format={"type": "json_object"},
+            )
+        except Exception:  # noqa: BLE001 - some OpenAI-compatible servers reject response_format
+            response = client.chat.completions.create(
+                model=model, messages=messages, temperature=0, max_tokens=max_tokens
+            )
+        raw = _strip_think(response.choices[0].message.content)
+        if not raw:
+            continue
+        payload = _parse_json(raw)
+        if payload.get("answer"):
+            return str(payload["answer"]).strip()
+        return raw
     return ""
 
 
@@ -152,7 +174,7 @@ def answer(
 
     started = time.perf_counter()
     try:
-        chunks = chunks_for_entries(result["retrieved"], per_entry=chunks_per_entry)
+        chunks = chunks_for_entries(result["retrieved"], per_entry=chunks_per_entry, query=text)
     except Exception as exc:  # noqa: BLE001 - report an unreachable vector store instead of crashing
         result["error"] = f"{type(exc).__name__}: {exc}"
         result["answer"] = NO_CONTEXT

@@ -52,3 +52,32 @@ def test_recreate_rebuilds_at_model_dim():
     ensure_collection(client, "chunks", 768, recreate=True)
     assert client.deleted == ["chunks"]
     assert client.created == [768]
+
+
+def test_chunks_for_entries_queries_per_entry(monkeypatch):
+    from scripts import vector
+
+    class SearchClient:
+        def __init__(self, url):
+            self.calls: list[str] = []
+
+        def query_points(self, collection, query, query_filter, limit):
+            entry_id = query_filter.must[0].match.any[0]
+            self.calls.append(entry_id)
+            return NS(points=[NS(payload={"entry_id": entry_id, "text": f"{entry_id}-{i}"})
+                              for i in range(limit)])
+
+    class FakeVec:
+        def tolist(self):
+            return [0.1]
+
+    class FakeModel:
+        def embed(self, texts):
+            return iter([FakeVec()])
+
+    monkeypatch.setattr(vector, "QdrantClient", SearchClient)
+    monkeypatch.setattr(vector, "TextEmbedding", lambda model_name: FakeModel())
+    chunks = vector.chunks_for_entries(["b", "a"], per_entry=2, query="Who rules Arrakis?")
+
+    assert [c["entry_id"] for c in chunks] == ["b", "b", "a", "a"]
+    assert chunks[0]["text"] == "b-0"

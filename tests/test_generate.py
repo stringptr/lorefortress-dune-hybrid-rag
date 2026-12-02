@@ -84,8 +84,30 @@ def test_generate_appends_no_think_switch():
     assert system.endswith("/no_think")
 
 
+def test_generate_parses_json_answer():
+    class JsonClient:
+        def __init__(self):
+            self.calls = []
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+        def _create(self, **kwargs):
+            self.calls.append(kwargs)
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content='{"answer": "Quentin Butler (Abulurd Harkonnen)"}'))])
+
+    client = JsonClient()
+    result = generate.generate("Who is the father?", chunks=CHUNKS[:1], mode="rag", client=client)
+    assert result["answer"] == "Quentin Butler (Abulurd Harkonnen)"
+    assert client.calls[0]["response_format"] == {"type": "json_object"}
+
+
+def test_generate_falls_back_to_plain_text():
+    client = StubClient("Quentin Butler (Abulurd Harkonnen)")
+    result = generate.generate("Who is the father?", chunks=CHUNKS[:1], mode="rag", client=client)
+    assert result["answer"] == "Quentin Butler (Abulurd Harkonnen)"
+
+
 def test_answer_merges_retrieval_and_llm_timings(monkeypatch):
-    monkeypatch.setattr(generate, "chunks_for_entries", lambda ids, per_entry: CHUNKS[:1])
+    monkeypatch.setattr(generate, "chunks_for_entries", lambda ids, per_entry, query: CHUNKS[:1])
     retrieved = {"results": [{"entry_id": "arrakis"}], "timings": {"vector_s": 0.2}}
     client = StubClient()
     result = generate.answer("Who rules Arrakis?", retrieved=retrieved, client=client)
@@ -95,7 +117,7 @@ def test_answer_merges_retrieval_and_llm_timings(monkeypatch):
 
 
 def test_answer_reports_unreachable_store(monkeypatch):
-    def boom(ids, per_entry):
+    def boom(ids, per_entry, query):
         raise ConnectionError("storage offline")
 
     monkeypatch.setattr(generate, "chunks_for_entries", boom)
