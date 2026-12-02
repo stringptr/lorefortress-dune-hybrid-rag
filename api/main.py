@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 from qdrant_client import QdrantClient
 
@@ -61,6 +61,18 @@ class EntryDetail(BaseModel):
     incoming: list[Relation]
 
 
+class EntrySummary(BaseModel):
+    entry_id: str
+    title: str
+    subtitle: str | None = None
+    categories: list[str]
+
+
+class CategorySummary(BaseModel):
+    name: str
+    count: int
+
+
 ENTRY_QUERY = """
 MATCH (e:Entry {entry_id: $entry_id})
 OPTIONAL MATCH (e)-[:IN_CATEGORY]->(c:Category)
@@ -93,6 +105,23 @@ RETURN type(r) AS relation, s.title AS title, s.entry_id AS entry_id,
        true AS is_entry, r.kind AS kind, r.count AS count
 ORDER BY relation, title
 LIMIT $limit
+"""
+
+ENTRIES_QUERY = """
+MATCH (e:Entry)
+OPTIONAL MATCH (e)-[:IN_CATEGORY]->(c:Category)
+WITH e, collect(DISTINCT c.name) AS categories
+WHERE ($q = '' OR toLower(e.title) CONTAINS toLower($q))
+  AND ($category = '' OR $category IN categories)
+RETURN e.entry_id AS entry_id, e.title AS title, e.subtitle AS subtitle, categories
+ORDER BY e.title
+LIMIT $limit
+"""
+
+CATEGORIES_QUERY = """
+MATCH (e:Entry)-[:IN_CATEGORY]->(c:Category)
+RETURN c.name AS name, count(e) AS count
+ORDER BY count DESC, name
 """
 
 
@@ -141,3 +170,25 @@ def entry_endpoint(entry_id: str) -> EntryDetail:
     if detail is None:
         raise HTTPException(status_code=404, detail=f"Entri {entry_id!r} tidak ditemukan")
     return EntryDetail(**detail)
+
+
+@app.get("/api/entries", response_model=list[EntrySummary])
+def entries_endpoint(
+    q: str = "",
+    category: str = "",
+    limit: int = Query(default=60, ge=1, le=200),
+) -> list[EntrySummary]:
+    try:
+        rows = run_query(ENTRIES_QUERY, limit=limit, params={"q": q, "category": category})
+    except Exception as exc:  # noqa: BLE001 - Neo4j bisa mati kapan saja
+        raise HTTPException(status_code=503, detail=f"Graph tidak bisa dibaca: {exc}") from exc
+    return [EntrySummary(**row) for row in rows]
+
+
+@app.get("/api/categories", response_model=list[CategorySummary])
+def categories_endpoint() -> list[CategorySummary]:
+    try:
+        rows = run_query(CATEGORIES_QUERY)
+    except Exception as exc:  # noqa: BLE001 - Neo4j bisa mati kapan saja
+        raise HTTPException(status_code=503, detail=f"Graph tidak bisa dibaca: {exc}") from exc
+    return [CategorySummary(**row) for row in rows]

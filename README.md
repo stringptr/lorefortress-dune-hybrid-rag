@@ -63,7 +63,9 @@ cd web && npm install && npm run dev    # http://localhost:5173
 
 The page is a read-only retrieval explorer. It shows the top chunks with score, section, full text, and a link back to the source entry. Qdrant must be reachable with a populated collection. It does not generate answers yet.
 
-`GET /api/health` reports the collection name and point count, or the connection error. `POST /api/search` takes `{"query", "top_k", "rerank"}` and returns the hits. `GET /api/entry/{entry_id}` returns the entry header, fact card, outgoing relations, and backlinks from Neo4j.
+`GET /api/health` reports the collection name and point count, or the connection error. `POST /api/search` takes `{"query", "top_k", "rerank"}` and returns the hits. `GET /api/entry/{entry_id}` returns the entry header, fact card, outgoing relations, and backlinks from Neo4j. `GET /api/entries` lists entries with `q` and `category` filters, and `GET /api/categories` returns the categories with entry counts.
+
+The **Jelajah** tab browses the graph without a query: filter by title or category, then open an entry.
 
 Clicking **Lihat detail** on a hit opens that panel. Related entries inside the panel are clickable, so you can walk the graph from a search result. The panel also draws the neighbourhood as a radial map; clickable nodes are entries, undecorated ones are plain entities.
 

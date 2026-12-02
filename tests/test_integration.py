@@ -45,3 +45,15 @@ def test_entry_detail_reads_facts_and_relations():
 
     assert detail and detail["title"]
     assert any(fact["key"] == "Father" for fact in detail["facts"])
+
+
+@pytest.mark.skipif(not _up(7687), reason="Neo4j not reachable on 7687")
+def test_entries_listing_filters_by_title():
+    from fastapi.testclient import TestClient
+
+    from api.main import app
+
+    response = TestClient(app).get("/api/entries", params={"q": "arrakis"})
+
+    assert response.status_code == 200
+    assert any(entry["entry_id"] == "arrakis" for entry in response.json())

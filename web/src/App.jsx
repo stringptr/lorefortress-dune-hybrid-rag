@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import Browse from "./Browse.jsx";
 import EntryDetail from "./EntryDetail.jsx";
 
 function formatScore(hit) {
@@ -8,6 +9,7 @@ function formatScore(hit) {
 
 export default function App() {
   const [health, setHealth] = useState(null);
+  const [view, setView] = useState("search");
   const [query, setQuery] = useState("");
   const [topK, setTopK] = useState(5);
   const [rerank, setRerank] = useState(false);
@@ -64,86 +66,115 @@ export default function App() {
               : `Qdrant tidak terjangkau: ${health.error}`}
           </p>
         )}
+
+        <nav className="tabs">
+          <button
+            type="button"
+            className={view === "search" ? "tab active" : "tab"}
+            onClick={() => setView("search")}
+          >
+            Cari
+          </button>
+          <button
+            type="button"
+            className={view === "browse" ? "tab active" : "tab"}
+            onClick={() => setView("browse")}
+          >
+            Jelajah
+          </button>
+        </nav>
       </header>
 
-      <div className="layout">
-        <aside>
-          <form onSubmit={handleSubmit}>
-            <label htmlFor="query">Pertanyaan</label>
-            <input
-              id="query"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Why is Arrakis important?"
-              autoComplete="off"
-            />
+      {selected && (
+        <EntryDetail
+          entryId={selected}
+          onClose={() => setSelected(null)}
+          onSelect={setSelected}
+        />
+      )}
 
-            <label htmlFor="topk">Jumlah hasil: {topK}</label>
-            <input
-              id="topk"
-              type="range"
-              min="1"
-              max="20"
-              value={topK}
-              onChange={(event) => setTopK(event.target.value)}
-            />
-
-            <label className="toggle">
+      {view === "search" ? (
+        <div className="layout">
+          <aside>
+            <form onSubmit={handleSubmit}>
+              <label htmlFor="query">Pertanyaan</label>
               <input
-                type="checkbox"
-                checked={rerank}
-                onChange={(event) => setRerank(event.target.checked)}
+                id="query"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Why is Arrakis important?"
+                autoComplete="off"
               />
-              Rerank
-            </label>
 
-            <button type="submit" disabled={status === "loading" || !query.trim()}>
-              {status === "loading" ? "Mencari..." : "Cari"}
-            </button>
-          </form>
-        </aside>
+              <label htmlFor="topk">Jumlah hasil: {topK}</label>
+              <input
+                id="topk"
+                type="range"
+                min="1"
+                max="20"
+                value={topK}
+                onChange={(event) => setTopK(event.target.value)}
+              />
 
-        <main>
-          {error && <p className="error">{error}</p>}
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={rerank}
+                  onChange={(event) => setRerank(event.target.checked)}
+                />
+                Rerank
+              </label>
 
-          {selected && (
-            <EntryDetail
-              entryId={selected}
-              onClose={() => setSelected(null)}
-              onSelect={setSelected}
-            />
-          )}
+              <button type="submit" disabled={status === "loading" || !query.trim()}>
+                {status === "loading" ? "Mencari..." : "Cari"}
+              </button>
+            </form>
+          </aside>
 
-          {status === "idle" && (
-            <p className="empty">Masukkan pertanyaan untuk melihat passage yang paling relevan.</p>
-          )}
+          <main>
+            {error && <p className="error">{error}</p>}
 
-          {status === "done" && hits.length === 0 && <p className="empty">Tidak ada hasil.</p>}
+            {status === "idle" && (
+              <p className="empty">
+                Masukkan pertanyaan untuk melihat passage yang paling relevan.
+              </p>
+            )}
 
-          <ol className="hits">
-            {hits.map((hit, index) => (
-              <li key={`${hit.entry_id}:${hit.section}:${index}`} className="hit">
-                <div className="hit-head">
-                  <h2>{hit.title}</h2>
-                  <span className="section">{hit.section}</span>
-                  <span className="score">{formatScore(hit)}</span>
-                </div>
-                <p className="text">{hit.text}</p>
-                <div className="hit-actions">
-                  {hit.url && (
-                    <a href={hit.url} target="_blank" rel="noreferrer">
-                      Buka sumber
-                    </a>
-                  )}
-                  <button type="button" className="link" onClick={() => setSelected(hit.entry_id)}>
-                    Lihat detail
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </main>
-      </div>
+            {status === "done" && hits.length === 0 && <p className="empty">Tidak ada hasil.</p>}
+
+            <ol className="hits">
+              {hits.map((hit, index) => (
+                <li key={`${hit.entry_id}:${hit.section}:${index}`} className="hit">
+                  <div className="hit-head">
+                    <h2>{hit.title}</h2>
+                    <span className="section">{hit.section}</span>
+                    <span className="score">{formatScore(hit)}</span>
+                  </div>
+                  <p className="text">{hit.text}</p>
+                  <div className="hit-actions">
+                    {hit.url && (
+                      <a href={hit.url} target="_blank" rel="noreferrer">
+                        Buka sumber
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => setSelected(hit.entry_id)}
+                    >
+                      Lihat detail
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </main>
+        </div>
+      ) : (
+        <div className="browse">
+          <Browse onSelect={setSelected} />
+        </div>
+      )}
     </div>
   );
 }

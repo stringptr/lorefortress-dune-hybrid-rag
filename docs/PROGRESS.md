@@ -507,3 +507,28 @@ Menambahkan komponen `RelationMap` yang menggambar entri terpilih di tengah dan 
 
 **File yang diubah:**
 - `web/src/RelationMap.jsx` (baru), `web/src/EntryDetail.jsx`, `web/src/styles.css`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-02 - 21:30 - Tab jelajah entri
+
+**Commit:** belum di-commit (saran pesan: `feat(ui): add entry browser with category filter`)
+
+**Deskripsi:**
+Menambahkan tab "Jelajah" yang menampilkan daftar entri dari Neo4j tanpa perlu query, dengan filter judul dan kategori. Klik satu entri membuka panel detail yang sama seperti dari hasil pencarian. Backend menambah `GET /api/entries` (`q`, `category`, `limit`) dan `GET /api/categories` (nama plus jumlah entri).
+
+**Catatan:**
+- Daftar dibatasi 60 entri per permintaan; batas keras 200 lewat validasi `Query`, di luar itu dibalas 422.
+- Filter kategori diterapkan dari `collect(DISTINCT c.name)` di Cypher, jadi entri tanpa kategori tetap muncul saat filter kosong.
+- Input judul memakai tombol "Terapkan", bukan pencarian langsung per ketikan, supaya tidak perlu debounce.
+- Panel detail dipindah ke luar layout dua kolom agar dipakai bersama oleh tab Cari dan Jelajah.
+
+**Hasil:**
+- Unit test: 24 lulus, 5 integration skip (2 test API baru, 1 integration baru).
+- `npm run build` sukses (232 kB JS, 73 kB gzip).
+- Uji live dengan Neo4j mati: `/api/entries` dan `/api/categories` membalas 503; `limit=500` dibalas 422.
+- Tampilan tab dan daftar entri belum dicek di browser dengan data sungguhan.
+
+**Temuan:**
+- `run_query` menerima parameter `limit` yang tidak dipakai di query kategori. Neo4j mengabaikan parameter berlebih, jadi aman, tetapi tetap satu ketidakkonsistenan kecil.
+
+**File yang diubah:**
+- `api/main.py`, `web/src/Browse.jsx` (baru), `web/src/App.jsx`, `web/src/styles.css`, `tests/test_api.py`, `tests/test_integration.py`, `README.md`, `docs/PROGRESS.md`
