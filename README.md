@@ -67,9 +67,18 @@ podman compose exec ollama ollama pull qwen3:8b   # RAGAS judge only
 Two LLM annotators label candidate questions independently; a third adjudicates disagreements.
 Everything is CSV under `gold/` (committed).
 
+For **human** annotation, generate prefilled sheets and follow `gold/ANNOTATION_GUIDE.md`:
+
+```sh
+uv run hybridrag gold sheets              # annotation_a.csv + annotation_b.csv
+uv run hybridrag gold check               # blank/invalid cells and unknown slugs
+```
+
+The sheets use the same columns as the CLI annotator, so either path feeds the same merge.
+
 ```sh
 uv run hybridrag gold draft                       # candidates.csv from graph chains
-uv run hybridrag gold annotate --annotator a      # annotation_a.csv
+uv run hybridrag gold annotate --annotator a      # annotation_a.csv (LLM path)
 uv run hybridrag gold annotate --annotator b      # annotation_b.csv (independent)
 uv run hybridrag gold merge                       # adjudication.csv
 uv run hybridrag gold adjudicate                  # decisions.csv (disagreements only)

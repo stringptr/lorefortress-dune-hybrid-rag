@@ -1,3 +1,5 @@
+import pytest
+
 from scripts import gold
 
 
@@ -155,3 +157,70 @@ def test_mix_report_flags_off_target_buckets():
     assert report["counts"]["list"] == 12
     assert gold.mix_report(rows[:10])["total_ok"] is False
 
+
+
+SHEET_ENTRY = {"entry_id": "a", "title": "A", "facts": [{"key": "House", "value": "H"}]}
+
+
+def test_sheet_context_lists_slugs_and_caps():
+    by_id = {"a": SHEET_ENTRY, "b": {**SHEET_ENTRY, "entry_id": "b", "title": "B"}}
+    text = gold._sheet_context(["a", "b", "missing"], by_id)
+    assert "A (a): House: H" in text and "B (b): House: H" in text
+    assert len(gold._sheet_context(["a"], by_id, max_chars=5)) <= 5
+
+
+def test_sheets_write_blank_annotation_rows(tmp_path, monkeypatch):
+    monkeypatch.setattr(gold.config, "GOLD", tmp_path)
+    monkeypatch.setattr(gold, "load_entries", lambda limit=None: [SHEET_ENTRY])
+    gold.write_csv(
+        "candidates.csv",
+        [{"qid": "q0001", "question": "Q", "hops": "1", "type": "fact",
+          "seed_entry_ids": "a", "seed_evidence": "E"}],
+        gold.CANDIDATE_FIELDS,
+    )
+    result = gold.sheets()
+    assert result["rows"] == 1
+    for name in ("annotation_a.csv", "annotation_b.csv"):
+        rows = gold.read_csv(name)
+        assert rows[0]["qid"] == "q0001"
+        assert rows[0]["draft_question"] == "Q" and rows[0]["question"] == "Q"
+        assert rows[0]["verdict"] == "" and rows[0]["gold_answer"] == ""
+        assert "A (a)" in rows[0]["context"]
+
+
+def test_sheets_refuse_to_overwrite_annotations(tmp_path, monkeypatch):
+    monkeypatch.setattr(gold.config, "GOLD", tmp_path)
+    monkeypatch.setattr(gold, "load_entries", lambda limit=None: [SHEET_ENTRY])
+    gold.write_csv(
+        "candidates.csv",
+        [{"qid": "q0001", "question": "Q", "hops": "1", "type": "fact",
+          "seed_entry_ids": "a", "seed_evidence": "E"}],
+        gold.CANDIDATE_FIELDS,
+    )
+    gold.sheets()
+    rows = gold.read_csv("annotation_a.csv")
+    rows[0]["verdict"] = "keep"
+    gold.write_csv("annotation_a.csv", rows, gold.SHEET_FIELDS)
+    with pytest.raises(SystemExit):
+        gold.sheets()
+    assert gold.sheets(force=True)["rows"] == 1
+
+
+def test_check_sheets_flags_blank_and_unknown(tmp_path, monkeypatch):
+    monkeypatch.setattr(gold.config, "GOLD", tmp_path)
+    monkeypatch.setattr(gold, "load_entries", lambda limit=None: [SHEET_ENTRY])
+    gold.write_csv(
+        "annotation_a.csv",
+        [{"qid": "q0001", "verdict": "", "gold_answer": "", "gold_entry_ids": "ghost"}],
+        gold.SHEET_FIELDS,
+    )
+    gold.write_csv(
+        "annotation_b.csv",
+        [{"qid": "q0001", "verdict": "keep", "gold_answer": "A", "gold_entry_ids": "a"}],
+        gold.SHEET_FIELDS,
+    )
+    report = gold.check_sheets()
+    assert report["annotators"]["a"]["blank_verdict"] == 1
+    assert ("ghost", 1) in report["annotators"]["a"]["unknown_entry_ids"]
+    assert report["annotators"]["b"]["blank_verdict"] == 0
+    assert report["duplicate_qids"] == []

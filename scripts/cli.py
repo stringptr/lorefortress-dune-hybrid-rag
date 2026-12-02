@@ -75,6 +75,12 @@ def main(argv: list[str] | None = None) -> None:
     annotate_p.add_argument("--annotator", choices=["a", "b"], required=True)
     annotate_p.add_argument("--limit", type=int, default=None)
 
+    sheets_p = gold_sub.add_parser("sheets", help="write prefilled annotation CSVs for human annotators",
+                                   parents=[common])
+    sheets_p.add_argument("--force", action="store_true", help="overwrite sheets that already contain annotations")
+
+    gold_sub.add_parser("check", help="validate the annotation sheets before merging", parents=[common])
+
     gold_sub.add_parser("merge", help="merge both annotations into the adjudication CSV", parents=[common])
 
     adjudicate_p = gold_sub.add_parser("adjudicate", help="resolve disagreements with the judge LLM", parents=[common])
@@ -122,6 +128,10 @@ def _run_gold(args) -> dict:
         return gold.draft(limit=args.limit, polish=args.polish, plan=gold.parse_plan(args.plan))
     if args.gold_command == "annotate":
         return gold.annotate(args.annotator, limit=args.limit)
+    if args.gold_command == "sheets":
+        return gold.sheets(force=args.force)
+    if args.gold_command == "check":
+        return gold.check_sheets()
     if args.gold_command == "merge":
         return gold.merge()
     if args.gold_command == "adjudicate":

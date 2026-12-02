@@ -18,6 +18,11 @@ ANNOTATION_FIELDS = [
     "gold_answer", "gold_entry_ids", "confidence", "notes",
 ]
 CANDIDATE_FIELDS = ["qid", "question", "hops", "type", "seed_entry_ids", "seed_evidence"]
+SHEET_FIELDS = [
+    "qid", "draft_question", "hops", "type", "seed_entry_ids", "seed_evidence", "context",
+    "verdict", "question", "gold_answer", "gold_entry_ids", "confidence", "notes",
+]
+EDITABLE_FIELDS = ["verdict", "question", "hops", "type", "gold_answer", "gold_entry_ids", "confidence", "notes"]
 ADJUDICATION_FIELDS = [
     "qid", "question", "hops", "type", "seed_entry_ids",
     "a_verdict", "a_question", "a_hops", "a_answer", "a_entry_ids", "a_confidence",
@@ -57,6 +62,97 @@ def write_csv(name: str, rows: list[dict], fields: list[str]) -> Path:
         for row in rows:
             writer.writerow({field: row.get(field, "") for field in fields})
     return path
+
+
+def _sheet_context(entry_ids: list[str], by_id: dict, max_chars: int = 2000) -> str:
+    """Compact card facts, with a per-entry budget so every seed slug stays visible."""
+    entries = [by_id[eid] for eid in entry_ids if eid in by_id]
+    if not entries:
+        return ""
+    budget = max(60, max_chars // len(entries))
+    parts: list[str] = []
+    for entry in entries:
+        facts = "; ".join(f"{f['key']}: {f['value']}" for f in entry.get("facts", []))
+        if not facts:
+            facts = (entry.get("tldr") or entry.get("lead") or "")[:240]
+        line = f"{entry['title']} ({entry['entry_id']}): {facts}"
+        if len(line) > budget:
+            line = line[:budget].rstrip() + "..."
+        parts.append(line)
+    return "\n".join(parts)[:max_chars]
+
+
+def sheets(force: bool = False) -> dict:
+    """Prefilled CSV sheets for human annotators A and B."""
+    candidates = read_csv("candidates.csv")
+    if not candidates:
+        raise SystemExit("no candidates; run `hybridrag gold draft` first")
+    targets = [f"annotation_{name}.csv" for name in ("a", "b")]
+    if not force:
+        for name in targets:
+            existing = read_csv(name)
+            if any(str(row.get(field, "")).strip() for row in existing
+                   for field in ("verdict", "gold_answer", "gold_entry_ids", "confidence", "notes")):
+                raise SystemExit(f"{name} already has annotations; re-run with --force to overwrite")
+
+    by_id = {e["entry_id"]: e for e in load_entries()}
+    files: list[str] = []
+    for name in targets:
+        rows = []
+        for candidate in candidates:
+            rows.append(
+                {
+                    "qid": candidate["qid"],
+                    "draft_question": candidate["question"],
+                    "hops": candidate["hops"],
+                    "type": candidate["type"],
+                    "seed_entry_ids": candidate["seed_entry_ids"],
+                    "seed_evidence": candidate["seed_evidence"],
+                    "context": _sheet_context(_split_ids(candidate["seed_entry_ids"]), by_id),
+                    "question": candidate["question"],
+                }
+            )
+        files.append(str(write_csv(name, rows, SHEET_FIELDS)))
+    progress.log(f"sheets: {len(candidates)} rows -> {', '.join(targets)}")
+    return {"rows": len(candidates), "files": files}
+
+
+def check_sheets() -> dict:
+    """Report blank or invalid cells before merging; never changes files."""
+    known = set(relations.build_index(load_entries()).values())
+    duplicates: set[str] = set()
+    report: dict[str, dict] = {}
+    for annotator in ("a", "b"):
+        rows = [row for row in read_csv(f"annotation_{annotator}.csv") if row.get("qid")]
+        unknown: Counter[str] = Counter()
+        qids: Counter[str] = Counter()
+        blank_verdict = blank_answer = blank_entries = invalid = 0
+        for row in rows:
+            qids[row["qid"]] += 1
+            verdict = str(row.get("verdict", "")).strip()
+            if not verdict:
+                blank_verdict += 1
+            elif verdict not in {"keep", "fix", "drop"}:
+                invalid += 1
+            if not str(row.get("gold_answer", "")).strip():
+                blank_answer += 1
+            ids = [eid.strip() for eid in _split_ids(row.get("gold_entry_ids", ""))]
+            if not ids:
+                blank_entries += 1
+            for eid in ids:
+                if eid not in known:
+                    unknown[eid] += 1
+        duplicates.update(qid for qid, count in qids.items() if count > 1)
+        report[annotator] = {
+            "rows": len(rows),
+            "blank_verdict": blank_verdict,
+            "invalid_verdict": invalid,
+            "blank_answer": blank_answer,
+            "blank_entry_ids": blank_entries,
+            "unknown_entry_ids": unknown.most_common(10),
+        }
+    return {"annotators": report, "duplicate_qids": sorted(duplicates)}
+
 
 
 def _split_ids(value: str) -> list[str]:
