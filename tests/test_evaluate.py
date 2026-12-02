@@ -1,0 +1,99 @@
+from types import SimpleNamespace
+
+import pytest
+
+from scripts import evaluate
+
+
+def test_normalize_answer_drops_articles_and_punctuation():
+    assert evaluate.normalize_answer("The Spice, of Arrakis!") == "spice of arrakis"
+
+
+def test_exact_match_and_token_f1():
+    assert evaluate.exact_match("The Spice", "spice") == 1.0
+    assert evaluate.exact_match("Arrakis", "Caladan") == 0.0
+    assert evaluate.token_f1("spice of arrakis", "spice arrakis") == 0.8
+    assert evaluate.token_f1("", "") == 1.0
+    assert evaluate.token_f1("x", "") == 0.0
+
+
+def test_retrieval_scores_rank_and_overlap():
+    scores = evaluate.retrieval_scores(["a", "b", "c"], ["b", "c"], ks=(1, 3))
+    assert scores["mrr"] == 0.5
+    assert scores["recall@1"] == 0.0
+    assert scores["recall@3"] == 1.0
+    assert scores["precision@3"] == round(2 / 3, 4)
+
+
+def test_retrieval_scores_without_gold():
+    scores = evaluate.retrieval_scores(["a"], [], ks=(1,))
+    assert scores["mrr"] == 0.0
+    assert scores["recall@1"] == 0.0
+
+
+def test_summarize_and_by_hops():
+    rows = [
+        {"hops": "1", "recall@3": 1.0, "precision@3": 0.5, "mrr": 1.0},
+        {"hops": "2", "recall@3": 0.0, "precision@3": 0.0, "mrr": 0.0},
+    ]
+    summary = evaluate.summarize(rows, ks=(3,))
+    assert summary["queries"] == 2
+    assert summary["recall@3"] == 0.5
+    grouped = evaluate.by_hops(rows, ks=(3,))
+    assert grouped["1"]["mrr"] == 1.0 and grouped["2"]["mrr"] == 0.0
+
+
+def test_judge_must_differ_from_generator(monkeypatch):
+    monkeypatch.setattr(evaluate.config, "RAGAS_JUDGE_MODEL", evaluate.config.LLM_MODEL)
+    with pytest.raises(SystemExit):
+        evaluate.judge_answer("q", "gold", "pred")
+
+
+class StubClient:
+    def __init__(self, content: str):
+        self.calls: list[dict] = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+        self._content = content
+
+    def _create(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=self._content))])
+
+
+def test_judge_parses_json(monkeypatch):
+    monkeypatch.setattr(evaluate.config, "RAGAS_JUDGE_MODEL", "judge-model")
+    client = StubClient('{"correct": true, "reason": "same person"}')
+    verdict = evaluate.judge_answer("Who?", "Paul", "Paul Atreides", client=client)
+    assert verdict == {"correct": True, "reason": "same person"}
+
+
+def test_evaluate_writes_jsonl_and_summary(tmp_path, monkeypatch):
+    monkeypatch.setattr(evaluate.config, "GOLD", tmp_path)
+    monkeypatch.setattr(evaluate.config, "RESULTS", tmp_path / "results")
+    (tmp_path / "queries.csv").write_text(
+        "qid,question,hops,type,gold_answer,gold_entry_ids,source\n"
+        "q1,Who rules Arrakis?,1,fact,Paul Atreides,paul-atreides;arrakis,agreed\n"
+        "q2,Who is Leto?,2,path,Leto Atreides,leto-atreides,agreed\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(evaluate, "load_entries", lambda: [])
+
+    def fake_retrieve(text, **kwargs):
+        ids = ["paul-atreides", "arrakis"] if "Arrakis" in text else ["leto-atreides"]
+        return {"results": [{"entry_id": i} for i in ids], "timings": {"vector_s": 0.1}}
+
+    monkeypatch.setattr(evaluate.retrieval, "retrieve", fake_retrieve)
+    result = evaluate.evaluate(method="vector", ks=(3,), output="t.jsonl")
+
+    assert result["queries"] == 2
+    assert result["summary"]["recall@3"] == 1.0
+    rows = (tmp_path / "results" / "t.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(rows) == 2 and '"qid": "q1"' in rows[0]
+    summary = (tmp_path / "results" / "t.summary.json").read_text(encoding="utf-8")
+    assert '"by_hops"' in summary
+
+
+def test_evaluate_requires_gold_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(evaluate.config, "GOLD", tmp_path)
+    with pytest.raises(SystemExit):
+        evaluate.evaluate()

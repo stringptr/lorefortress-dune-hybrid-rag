@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 
-from . import gold, graph, llm, parse, progress, retrieval, scrape, stats, vector
+from . import bench, evaluate, generate, gold, graph, llm, parse, progress, retrieval, scrape, stats, vector
 from .query import ask, verify
 
 
@@ -57,6 +57,50 @@ def main(argv: list[str] | None = None) -> None:
     retrieve_p.add_argument("--k", type=int, default=10)
     retrieve_p.add_argument("--depth", type=int, default=2, help="graph traversal hops (1-3)")
     retrieve_p.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None)
+
+    generate_p = sub.add_parser("generate", help="answer from retrieved context, or closed-book",
+                                parents=[common])
+    generate_p.add_argument("text")
+    generate_p.add_argument("--method", choices=retrieval.METHODS, default="hybrid")
+    generate_p.add_argument("--mode", choices=generate.MODES, default="rag")
+    generate_p.add_argument("--k", type=int, default=10)
+    generate_p.add_argument("--depth", type=int, default=2)
+    generate_p.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None)
+
+    evaluate_p = sub.add_parser("evaluate", help="score retrieval and answers against gold/queries.csv",
+                                parents=[common])
+    evaluate_p.add_argument("--method", choices=retrieval.METHODS, default="hybrid")
+    evaluate_p.add_argument("--limit", type=int, default=None)
+    evaluate_p.add_argument("--hop", type=int, choices=[1, 2, 3], default=None)
+    evaluate_p.add_argument("--generate", action="store_true", help="also generate answers (EM/F1)")
+    evaluate_p.add_argument("--judge", action="store_true", help="LLM-judge answers")
+    evaluate_p.add_argument("--depth", type=int, default=2)
+    evaluate_p.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None)
+    evaluate_p.add_argument("--output", default=None, help="results file name (default <method>.jsonl)")
+
+    bench_p = sub.add_parser("bench", help="latency and growth benchmarks (E3-E5)", parents=[common])
+    bench_sub = bench_p.add_subparsers(dest="bench_command", required=True)
+
+    traverse_p = bench_sub.add_parser("traverse", help="Cypher latency per traversal depth",
+                                      parents=[common])
+    traverse_p.add_argument("text", nargs="?", default="House Atreides")
+    traverse_p.add_argument("--depth", type=int, nargs="+", default=[1, 2, 3])
+    traverse_p.add_argument("--repeats", type=int, default=5)
+    traverse_p.add_argument("--k", type=int, default=10)
+
+    stages_p = bench_sub.add_parser("stages", help="per-stage latency for each retriever",
+                                    parents=[common])
+    stages_p.add_argument("--method", dest="methods", nargs="+", choices=retrieval.METHODS,
+                          default=list(retrieval.METHODS))
+    stages_p.add_argument("--limit", type=int, default=10)
+    stages_p.add_argument("--depth", type=int, default=2)
+    stages_p.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None)
+
+    growth_p = bench_sub.add_parser("growth", help="rebuild graph/vectors per subset (destructive)",
+                                    parents=[common])
+    growth_p.add_argument("--subset", type=int, nargs="+", default=[25, 50, 100])
+    growth_p.add_argument("--relations", choices=["structured", "llm", "both"], default="structured")
+    growth_p.add_argument("--yes", action="store_true", help="confirm the rebuild")
 
     sub.add_parser("stats", help="print corpus, graph, and vector counts", parents=[common])
     sub.add_parser("verify", help="run the canned end-to-end checks", parents=[common])
@@ -115,6 +159,22 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "retrieve":
         _print(retrieval.retrieve(args.text, method=args.method, top_k=args.k,
                                   depth=args.depth, rerank=args.rerank))
+    elif args.command == "generate":
+        _print(generate.answer(args.text, method=args.method, mode=args.mode, top_k=args.k,
+                               depth=args.depth, rerank=args.rerank))
+    elif args.command == "evaluate":
+        _print(evaluate.evaluate(
+            method=args.method,
+            limit=args.limit,
+            hop=args.hop,
+            depth=args.depth,
+            rerank=args.rerank,
+            generate_answers=args.generate,
+            judge=args.judge,
+            output=args.output,
+        ))
+    elif args.command == "bench":
+        _print(_run_bench(args))
     elif args.command == "stats":
         _print(stats.stats())
     elif args.command == "verify":
@@ -141,6 +201,21 @@ def _run_gold(args) -> dict:
     if args.gold_command == "kappa":
         return gold.report_kappa()
     raise SystemExit(f"unknown gold step: {args.gold_command}")
+
+
+def _run_bench(args) -> dict:
+    if args.bench_command == "traverse":
+        report = bench.traverse(args.text, tuple(args.depth), args.repeats, args.k)
+        return {**report, "output": bench.save(report, "bench_traverse.json")}
+    if args.bench_command == "stages":
+        report = bench.stages(tuple(args.methods), args.limit, args.depth, args.rerank)
+        return {**report, "output": bench.save(report, "bench_stages.json")}
+    if args.bench_command == "growth":
+        if not args.yes:
+            raise SystemExit("bench growth rebuilds Neo4j and Qdrant; re-run with --yes")
+        report = bench.growth(tuple(args.subset), args.relations)
+        return {**report, "output": bench.save(report, "bench_growth.json")}
+    raise SystemExit(f"unknown bench step: {args.bench_command}")
 
 
 if __name__ == "__main__":

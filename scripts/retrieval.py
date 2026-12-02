@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 from collections import Counter
 
 from neo4j import GraphDatabase
@@ -154,27 +155,40 @@ def retrieve(
     titles = {e["entry_id"]: e["title"] for e in entries}
     seeds: list[str] = []
     error = ""
+    timings: dict[str, float] = {}
     progress.log(f"retrieve: method={method} top_k={top_k} depth={depth}")
     try:
         if method == "vector":
+            started = time.perf_counter()
             ranked = vector_entries(text, top_k, rerank)
+            timings["vector_s"] = round(time.perf_counter() - started, 4)
             progress.log(f"retrieve: vector -> {len(ranked)} entries")
         elif method == "graph":
             index = relations.build_index(entries)
+            started = time.perf_counter()
             seeds, ranked = graph_entries(text, top_k, depth, index)
+            timings["graph_s"] = round(time.perf_counter() - started, 4)
             progress.log(f"retrieve: graph seeds={len(seeds)} -> {len(ranked)} entries")
         elif method == "bm25":
+            started = time.perf_counter()
             bm25 = bm25 or BM25(entries)
             ranked = bm25.search(text, top_k)
+            timings["bm25_s"] = round(time.perf_counter() - started, 4)
             progress.log(f"retrieve: bm25 -> {len(ranked)} entries")
         else:
             index = relations.build_index(entries)
+            started = time.perf_counter()
             seeds, graph_ranked = graph_entries(text, top_k, depth, index)
+            timings["graph_s"] = round(time.perf_counter() - started, 4)
+            started = time.perf_counter()
             vector_ranked = vector_entries(text, top_k, rerank)
+            timings["vector_s"] = round(time.perf_counter() - started, 4)
             progress.log(
                 f"retrieve: vector={len(vector_ranked)} graph={len(graph_ranked)} seeds={len(seeds)}"
             )
+            started = time.perf_counter()
             ranked = rrf([vector_ranked, graph_ranked])[:top_k]
+            timings["fusion_s"] = round(time.perf_counter() - started, 4)
             progress.log(f"retrieve: fused -> {len(ranked)} entries")
     except Exception as exc:  # noqa: BLE001 - report an unreachable store instead of crashing
         ranked, error = [], f"{type(exc).__name__}: {exc}"
@@ -183,6 +197,7 @@ def retrieve(
         "method": method,
         "query": text,
         "seeds": seeds,
+        "timings": timings,
         "results": [
             {"rank": rank, "entry_id": entry_id, "title": titles.get(entry_id, entry_id)}
             for rank, entry_id in enumerate(ranked, 1)

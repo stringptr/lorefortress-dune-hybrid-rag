@@ -89,6 +89,25 @@ uv run hybridrag gold kappa                       # inter-annotator agreement
 Per-annotator and adjudicator models come from `.env` (`GOLD_ANNOTATOR_A_MODEL`,
 `GOLD_ANNOTATOR_B_MODEL`, `GOLD_ADJUDICATOR_MODEL`).
 
+## Answering and evaluation
+
+```sh
+hybridrag generate "Who rules Arrakis?" --method hybrid        # context-only answer
+hybridrag generate "Who rules Arrakis?" --mode closed-book     # E9 baseline
+
+hybridrag evaluate --method hybrid                             # Recall@K, MRR, precision@K
+hybridrag evaluate --method hybrid --generate --judge          # + EM/F1 + LLM-judge
+hybridrag evaluate --method graph --hop 2                      # multihop slice
+
+hybridrag bench traverse --depth 1 2 3 --repeats 5             # E3 Cypher latency
+hybridrag bench stages --limit 10                              # E4 per-stage breakdown
+hybridrag bench growth --subset 25 50 100 --yes                # E5 (destructive rebuild)
+```
+
+`evaluate` and `bench` write JSON to `results/` (`<method>.jsonl`, `<method>.summary.json`,
+`bench_*.json`). `bench growth` replaces the loaded graph and Qdrant collection at every
+subset, so only run it when nobody else is using the stores.
+
 ## Configuration
 
 Set these in `.env` (see `.env.example`); CLI flags override where available.

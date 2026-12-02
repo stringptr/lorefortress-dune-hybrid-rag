@@ -215,15 +215,15 @@ Semua retriever mengembalikan peringkat **entry**, sehingga qrels entry-level di
 
 | Eksperimen | Status | Bukti / modul |
 |---|---|---|
-| E1 Vector vs Graph vs Hybrid (+ BM25) | sebagian | `retrieve --method vector\|graph\|bm25\|hybrid` sudah ada; `gold audit` (pooling) dan skrip Recall@K/MRR/set metrics belum |
-| E2 Single vs Multi-hop | belum | butuh generator + gold query ber-hop |
-| E3 Graph traversal | belum | butuh benchmark Cypher depth 1/2/3 |
-| E4 End-to-end latency | belum | butuh logger per tahap |
-| E5 Pertumbuhan graph | sebagian | `load --limit` dan `embed --limit` sudah ada; storage report ada di `stats` |
+| E1 Vector vs Graph vs Hybrid (+ BM25) | siap dijalankan | `retrieve --method vector\|graph\|bm25\|hybrid`; `evaluate` menghitung Recall@K/MRR/precision@K dari `gold/queries.csv` per hop; audit pooling belum ada |
+| E2 Single vs Multi-hop | siap dijalankan | `generate` (RAG) + `evaluate --generate --judge`; ringkasan dipecah per `hops` |
+| E3 Graph traversal | siap dijalankan | `bench traverse --depth 1 2 3 --repeats N` (cold vs warm, p50/p95) |
+| E4 End-to-end latency | siap dijalankan | `retrieve` mengembalikan `timings` per tahap; `bench stages` menggabungkan retrieval + LLM |
+| E5 Pertumbuhan graph | siap dijalankan | `bench growth --subset 25 50 100 --yes` (load+embed ulang per subset, snapshot `stats`) |
 | E6 Ekstraksi P/R | sebagian | `enrich` + cache + validasi evidence sudah ada; gold anotasi & skor P/R belum |
-| E7 RAGAS | belum | butuh modul evaluasi + `RAGAS_JUDGE_MODEL` |
-| E8 Ablasi | belum | menunggu E1/E7 |
-| E9 Closed-book | belum | butuh generator |
+| E7 RAGAS | belum | `evaluate` sudah punya jalur generator + judge; deps `ragas` belum dipasang |
+| E8 Ablasi | belum | menunggu hasil E1/E7 |
+| E9 Closed-book | siap dijalankan | `generate --mode closed-book` lalu `evaluate --generate --judge` |
 
 ### Kontrol Metodologi
 
@@ -303,4 +303,4 @@ Mohon verifikasi detail sitasi (tahun, venue, judul persis) sebelum dimasukkan k
 2. **LLM dan sumber daya:** generator/ekstraksi `qwen3:1.7b` lokal via Ollama; judge RAGAS configurable (default `qwen3:8b`); embedding `bge-base-en-v1.5`; target hardware RTX 3050 4–6 GB per anggota, pengukuran latensi hanya di satu host.
 3. **Luaran:** laporan + repo; timeline 1 minggu sesuai `TASK_SPLIT.md`.
 
-Langkah implementasi berikutnya: (a) retriever graph & hybrid + RRF, (b) generator context-only + closed-book, (c) evaluator Recall@K/MRR/RAGAS + logger latensi, (d) gold query set dan anotasi ekstraksi, (e) benchmark E3/E5.
+Langkah implementasi berikutnya: (a) finalisasi `gold/queries.csv` dari anotasi manusia, (b) jalankan `evaluate` untuk keempat metode dan `bench` E3/E4/E5, (c) RAGAS untuk E7, (d) gold anotasi ekstraksi untuk E6, (e) ablasi E8.

@@ -5,7 +5,7 @@ import uuid
 from fastembed import TextEmbedding
 from fastembed.rerank.cross_encoder import TextCrossEncoder
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, PointStruct, VectorParams
+from qdrant_client.models import Distance, FieldCondition, Filter, MatchAny, PointStruct, VectorParams
 
 from . import config, progress
 from .parse import chunk_text, load_entries
@@ -113,6 +113,28 @@ def embed(
         "chunk_target": chunk_target if chunk_target is not None else config.CHUNK_TARGET,
         "chunk_overlap": chunk_overlap if chunk_overlap is not None else config.CHUNK_OVERLAP,
     }
+
+
+def chunks_for_entries(entry_ids: list[str], per_entry: int = 2) -> list[dict]:
+    """Graph-to-chunk bridge: fetch stored chunks for ranked entry ids."""
+    if not entry_ids or per_entry <= 0:
+        return []
+    client = QdrantClient(url=config.QDRANT_URL)
+    records, _ = client.scroll(
+        config.QDRANT_COLLECTION,
+        scroll_filter=Filter(must=[FieldCondition(key="entry_id", match=MatchAny(any=entry_ids))]),
+        limit=len(entry_ids) * per_entry,
+        with_payload=True,
+    )
+    grouped: dict[str, list[dict]] = {}
+    for record in records:
+        payload = record.payload
+        grouped.setdefault(payload["entry_id"], []).append(payload)
+    return [
+        chunk
+        for entry_id in entry_ids
+        for chunk in grouped.get(entry_id, [])[:per_entry]
+    ]
 
 
 def search(text: str, top_k: int = 5, rerank: bool | None = None) -> list[dict]:

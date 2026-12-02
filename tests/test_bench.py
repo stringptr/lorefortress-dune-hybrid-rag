@@ -1,0 +1,63 @@
+import pytest
+
+from scripts import bench, cli
+
+
+def test_latency_ms_handles_empty():
+    assert bench._latency_ms([]) == {"n": 0, "p50_ms": None, "p95_ms": None}
+
+
+def test_traverse_reports_cold_and_warm(monkeypatch):
+    calls: list[tuple] = []
+
+    def fake_graph_entries(text, top_k, depth, index):
+        calls.append((depth, text))
+        return ["arrakis"], ["arrakis", "caladan"]
+
+    monkeypatch.setattr(bench, "load_entries", lambda: [{"entry_id": "arrakis", "title": "Arrakis"}])
+    monkeypatch.setattr(bench.relations, "build_index", lambda entries: {"arrakis": "arrakis"})
+    monkeypatch.setattr(bench.retrieval, "graph_entries", fake_graph_entries)
+    result = bench.traverse("Who rules Arrakis?", depths=(1, 2), repeats=2, top_k=3)
+
+    assert [row["depth"] for row in result["depths"]] == [1, 2]
+    for row in result["depths"]:
+        assert row["results"] == 2
+        assert row["cold_ms"] is not None
+        assert row["n"] == 2
+        assert "error" not in row
+    assert [depth for depth, _ in calls] == [1, 1, 1, 2, 2, 2]
+
+
+def test_traverse_reports_unreachable_graph(monkeypatch):
+    def boom(*args, **kwargs):
+        raise ConnectionError("neo4j offline")
+
+    monkeypatch.setattr(bench, "load_entries", lambda: [])
+    monkeypatch.setattr(bench.relations, "build_index", lambda entries: {})
+    monkeypatch.setattr(bench.retrieval, "graph_entries", boom)
+    result = bench.traverse(depths=(1,), repeats=2)
+    assert "ConnectionError" in result["depths"][0]["error"]
+
+
+def test_stages_aggregates_timings(monkeypatch):
+    monkeypatch.setattr(bench.evaluate, "read_queries", lambda limit: [{"question": "Who rules Arrakis?"}])
+    monkeypatch.setattr(bench, "load_entries", lambda: [])
+
+    def fake_retrieve(text, **kwargs):
+        return {"results": [{"entry_id": "arrakis"}], "timings": {"vector_s": 0.1, "fusion_s": 0.01}}
+
+    def fake_answer(text, **kwargs):
+        return {"timings": {"llm_s": 0.5}}
+
+    monkeypatch.setattr(bench.retrieval, "retrieve", fake_retrieve)
+    monkeypatch.setattr(bench.generate, "answer", fake_answer)
+    report = bench.stages(methods=("hybrid",), limit=1)
+    stages = report["methods"]["hybrid"]["stages"]
+    assert stages["vector_s"]["p50_ms"] == 100.0
+    assert stages["llm_s"]["n"] == 1
+    assert report["methods"]["hybrid"]["errors"] == 0
+
+
+def test_growth_is_blocked_without_confirmation():
+    with pytest.raises(SystemExit):
+        cli.main(["bench", "growth"])

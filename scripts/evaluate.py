@@ -1,0 +1,259 @@
+"""Retrieval and answer evaluation against the gold query set (E1, E2, E9)."""
+
+from __future__ import annotations
+
+import csv
+import json
+import math
+import re
+import time
+from collections import Counter
+from pathlib import Path
+
+from openai import OpenAI
+
+from . import config, generate, progress, retrieval
+from .parse import load_entries
+
+PUNCT_RE = re.compile(r"[^a-z0-9\s]")
+SPACE_RE = re.compile(r"\s+")
+ARTICLES = {"a", "an", "the"}
+DEFAULT_KS = (3, 5, 10)
+
+JUDGE_SYSTEM = """You grade one answer to a Dune lore question.
+Return JSON only: {"correct": true|false, "reason": str}.
+Mark correct only when the predicted answer conveys the gold answer. Ignore wording, aliases,
+and extra detail. Mark incorrect when it contradicts the gold answer or says it does not know."""
+
+
+def read_queries(limit: int | None = None, hop: int | None = None) -> list[dict]:
+    path = config.GOLD / "queries.csv"
+    if not path.exists():
+        raise SystemExit("gold/queries.csv missing; finish `hybridrag gold finalize` first")
+    with path.open(newline="", encoding="utf-8") as fh:
+        rows = [row for row in csv.DictReader(fh) if row.get("qid")]
+    if hop:
+        rows = [row for row in rows if str(row.get("hops")) == str(hop)]
+    return rows[:limit] if limit else rows
+
+
+def split_ids(value: str) -> list[str]:
+    return [part.strip() for part in (value or "").replace(",", ";").split(";") if part.strip()]
+
+
+def normalize_answer(text: str) -> str:
+    text = PUNCT_RE.sub(" ", (text or "").lower())
+    return " ".join(token for token in SPACE_RE.sub(" ", text).split() if token not in ARTICLES)
+
+
+def exact_match(predicted: str, gold: str) -> float:
+    return float(normalize_answer(predicted) == normalize_answer(gold))
+
+
+def token_f1(predicted: str, gold: str) -> float:
+    pred_tokens = normalize_answer(predicted).split()
+    gold_tokens = normalize_answer(gold).split()
+    if not pred_tokens and not gold_tokens:
+        return 1.0
+    if not pred_tokens or not gold_tokens:
+        return 0.0
+    overlap = sum((Counter(pred_tokens) & Counter(gold_tokens)).values())
+    if not overlap:
+        return 0.0
+    precision = overlap / len(pred_tokens)
+    recall = overlap / len(gold_tokens)
+    return round(2 * precision * recall / (precision + recall), 4)
+
+
+def retrieval_scores(retrieved: list[str], gold: list[str], ks: tuple[int, ...] = DEFAULT_KS) -> dict:
+    gold_set = set(gold)
+    scores: dict[str, float] = {"mrr": 0.0}
+    if gold_set:
+        for rank, entry_id in enumerate(retrieved, 1):
+            if entry_id in gold_set:
+                scores["mrr"] = round(1 / rank, 4)
+                break
+    for k in ks:
+        top = retrieved[:k]
+        hits = len(set(top) & gold_set)
+        scores[f"recall@{k}"] = round(hits / len(gold_set), 4) if gold_set else 0.0
+        scores[f"precision@{k}"] = round(hits / len(top), 4) if top else 0.0
+    return scores
+
+
+def percentile(values: list[float], q: float) -> float:
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    rank = min(len(ordered) - 1, max(0, math.ceil(q / 100 * len(ordered)) - 1))
+    return round(ordered[rank], 4)
+
+
+def _mean(rows: list[dict], key: str) -> float:
+    values = [float(row[key]) for row in rows if key in row]
+    return round(sum(values) / len(values), 4) if values else 0.0
+
+
+def summarize(rows: list[dict], ks: tuple[int, ...] = DEFAULT_KS) -> dict:
+    summary: dict = {"queries": len(rows)}
+    for k in ks:
+        summary[f"recall@{k}"] = _mean(rows, f"recall@{k}")
+        summary[f"precision@{k}"] = _mean(rows, f"precision@{k}")
+    summary["mrr"] = _mean(rows, "mrr")
+    if any("em" in row for row in rows):
+        summary["em"] = _mean(rows, "em")
+        summary["f1"] = _mean(rows, "f1")
+    if any("judge_correct" in row for row in rows):
+        summary["judge_accuracy"] = _mean(rows, "judge_correct")
+    latency = [float(row["latency_s"]) for row in rows if "latency_s" in row]
+    if latency:
+        summary["latency_p50_s"] = percentile(latency, 50)
+        summary["latency_p95_s"] = percentile(latency, 95)
+    return summary
+
+
+def by_hops(rows: list[dict], ks: tuple[int, ...] = DEFAULT_KS) -> dict:
+    groups: dict[str, list[dict]] = {}
+    for row in rows:
+        groups.setdefault(str(row.get("hops", "?")), []).append(row)
+    return {hop: summarize(group, ks) for hop, group in sorted(groups.items())}
+
+
+def write_results(name: str, rows: list[dict]) -> Path:
+    config.RESULTS.mkdir(parents=True, exist_ok=True)
+    path = config.RESULTS / name
+    with path.open("w", encoding="utf-8") as fh:
+        for row in rows:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return path
+
+
+def _parse_json(raw: str | None) -> dict:
+    try:
+        payload = json.loads(raw or "{}")
+        return payload if isinstance(payload, dict) else {}
+    except json.JSONDecodeError:
+        return {}
+
+
+def judge_answer(
+    question: str,
+    gold: str,
+    predicted: str,
+    client: OpenAI | None = None,
+    model: str | None = None,
+) -> dict:
+    model = model or config.RAGAS_JUDGE_MODEL
+    if model == config.LLM_MODEL:
+        raise SystemExit("RAGAS_JUDGE_MODEL must differ from LLM_MODEL")
+    client = client or OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY)
+    messages = [
+        {"role": "system", "content": JUDGE_SYSTEM},
+        {
+            "role": "user",
+            "content": f"Question: {question}\nGold answer: {gold}\nPredicted answer: {predicted}",
+        },
+    ]
+    try:
+        response = client.chat.completions.create(
+            model=model, messages=messages, temperature=0, response_format={"type": "json_object"}
+        )
+    except Exception:  # noqa: BLE001 - some OpenAI-compatible servers reject response_format
+        response = client.chat.completions.create(model=model, messages=messages, temperature=0)
+    payload = _parse_json(response.choices[0].message.content)
+    return {"correct": bool(payload.get("correct")), "reason": str(payload.get("reason", ""))[:300]}
+
+
+def evaluate(
+    method: str = "hybrid",
+    limit: int | None = None,
+    hop: int | None = None,
+    ks: tuple[int, ...] = DEFAULT_KS,
+    depth: int = 2,
+    rerank: bool | None = None,
+    generate_answers: bool = False,
+    judge: bool = False,
+    output: str | None = None,
+) -> dict:
+    if method not in retrieval.METHODS:
+        raise SystemExit(f"--method must be one of {', '.join(retrieval.METHODS)}")
+    queries = read_queries(limit, hop)
+    if not queries:
+        raise SystemExit("no gold queries matched; check gold/queries.csv or --hop")
+
+    entries = load_entries()
+    bm25 = retrieval.BM25(entries)
+    client = OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY) if (
+        generate_answers or judge
+    ) else None
+    progress.log(
+        f"evaluate: {len(queries)} queries, method={method}, answers={generate_answers}, judge={judge}"
+    )
+
+    records: list[dict] = []
+    tracker = progress.bar(queries, len(queries), f"eval-{method}")
+    for row in tracker:
+        gold_ids = split_ids(row.get("gold_entry_ids", ""))
+        started = time.perf_counter()
+        retrieved = retrieval.retrieve(
+            row["question"],
+            method=method,
+            top_k=max(ks),
+            depth=depth,
+            rerank=rerank,
+            entries=entries,
+            bm25=bm25,
+        )
+        latency = time.perf_counter() - started
+        entry_ids = [item["entry_id"] for item in retrieved["results"]]
+        record = {
+            "qid": row["qid"],
+            "question": row["question"],
+            "hops": row.get("hops", ""),
+            "type": row.get("type", ""),
+            "gold_answer": row.get("gold_answer", ""),
+            "gold_entry_ids": row.get("gold_entry_ids", ""),
+            "retrieved": entry_ids,
+            "latency_s": round(latency, 4),
+            "timings": retrieved.get("timings", {}),
+            **retrieval_scores(entry_ids, gold_ids, ks),
+        }
+        if retrieved.get("error"):
+            record["error"] = retrieved["error"]
+        if generate_answers:
+            generated = generate.answer(
+                row["question"], method=method, retrieved=retrieved, client=client
+            )
+            record["answer"] = generated.get("answer", "")
+            record["citations"] = generated.get("citations", [])
+            record["em"] = exact_match(record["answer"], record["gold_answer"])
+            record["f1"] = token_f1(record["answer"], record["gold_answer"])
+            record["llm_s"] = generated.get("timings", {}).get("llm_s", 0.0)
+            if generated.get("error"):
+                record["error"] = generated["error"]
+            if judge and record["answer"]:
+                verdict = judge_answer(
+                    row["question"], record["gold_answer"], record["answer"], client=client
+                )
+                record["judge_correct"] = 1.0 if verdict["correct"] else 0.0
+                record["judge_reason"] = verdict["reason"]
+        records.append(record)
+        tracker.set_postfix(mrr=record["mrr"])
+
+    summary = {
+        "method": method,
+        "generate": generate_answers,
+        "judge": judge,
+        **summarize(records, ks),
+        "by_hops": by_hops(records, ks),
+    }
+    path = write_results(output or f"{method}.jsonl", records)
+    summary_path = path.with_suffix(".summary.json")
+    summary_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {
+        "method": method,
+        "queries": len(records),
+        "summary": summary,
+        "output": str(path),
+        "summary_output": str(summary_path),
+    }

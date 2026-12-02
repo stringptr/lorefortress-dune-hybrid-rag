@@ -1,0 +1,79 @@
+from types import SimpleNamespace
+
+import pytest
+
+from scripts import generate
+
+
+class StubClient:
+    def __init__(self, content: str = "An answer (Arrakis)"):
+        self.calls: list[dict] = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+        self._content = content
+
+    def _create(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=self._content))])
+
+
+CHUNKS = [
+    {"entry_id": "arrakis", "title": "Arrakis", "section": "lead", "text": "Desert planet."},
+    {"entry_id": "arrakis", "title": "Arrakis", "section": "body", "text": "Spice."},
+    {"entry_id": "paul-atreides", "title": "Paul Atreides", "section": "lead", "text": "Duke."},
+]
+
+
+def test_build_context_labels_and_truncates():
+    context = generate.build_context(CHUNKS, max_chars=40)
+    assert context.startswith("[1] Arrakis (arrakis, lead)")
+    assert "[2]" not in context
+
+
+def test_generate_closed_book_skips_context():
+    client = StubClient()
+    result = generate.generate("Who is Paul?", mode="closed-book", client=client)
+    assert result["answer"] == "An answer (Arrakis)"
+    assert result["citations"] == []
+    prompt = client.calls[0]["messages"][-1]["content"]
+    assert "Context:" not in prompt
+
+
+def test_generate_rag_without_context_does_not_call_the_llm():
+    client = StubClient()
+    result = generate.generate("Who is Paul?", chunks=[], mode="rag", client=client)
+    assert result["answer"] == generate.NO_CONTEXT
+    assert client.calls == []
+
+
+def test_generate_rag_cites_entries_in_order():
+    client = StubClient()
+    result = generate.generate("Who is Paul?", chunks=CHUNKS, mode="rag", client=client)
+    assert result["citations"] == ["arrakis", "paul-atreides"]
+    assert result["contexts"][0] == {"entry_id": "arrakis", "section": "lead"}
+    prompt = client.calls[0]["messages"][-1]["content"]
+    assert "Desert planet." in prompt and "Who is Paul?" in prompt
+
+
+def test_answer_merges_retrieval_and_llm_timings(monkeypatch):
+    monkeypatch.setattr(generate, "chunks_for_entries", lambda ids, per_entry: CHUNKS[:1])
+    retrieved = {"results": [{"entry_id": "arrakis"}], "timings": {"vector_s": 0.2}}
+    client = StubClient()
+    result = generate.answer("Who rules Arrakis?", retrieved=retrieved, client=client)
+    assert result["retrieved"] == ["arrakis"]
+    assert result["timings"]["vector_s"] == 0.2
+    assert {"context_s", "llm_s"} <= set(result["timings"])
+
+
+def test_answer_reports_unreachable_store(monkeypatch):
+    def boom(ids, per_entry):
+        raise ConnectionError("storage offline")
+
+    monkeypatch.setattr(generate, "chunks_for_entries", boom)
+    result = generate.answer("Who?", retrieved={"results": [{"entry_id": "a"}], "timings": {}})
+    assert result["answer"] == generate.NO_CONTEXT
+    assert "ConnectionError" in result["error"]
+
+
+def test_unknown_mode_rejected():
+    with pytest.raises(SystemExit):
+        generate.generate("q", mode="magic")
