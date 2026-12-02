@@ -182,3 +182,30 @@ Menambahkan `scripts/retrieval.py` dengan empat retriever entry-level: vector (Q
 **File yang diubah:**
 - `scripts/retrieval.py`, `scripts/cli.py`, `tests/test_retrieval.py`
 - `README.md`, `docs/PROJECT_OVERVIEW.md`
+
+## 2026-12-02 - 13:39 - Progress bar dan log tahap untuk semua command CLI
+
+**Commit:** 6fa71d7
+
+**Deskripsi:**
+Menambahkan helper `scripts/progress.py` (pembungkus tqdm) dan memasang progress bar serta log tahap di seluruh command: `scrape`, `parse`, `embed`, `enrich`, `load`, `stats`, `verify`, `ask`, `retrieve`, dan semua langkah `gold`.
+
+**Catatan:**
+- Progress ditulis ke stderr; JSON hasil tetap di stdout agar bisa di-redirect.
+- Verbose aktif secara default; `--quiet`/`-q` tersedia di semua command, termasuk sebelum atau sesudah subcommand.
+- `tqdm` dijadikan dependency langsung (sebelumnya hanya transitif).
+- `ask` dan `retrieve` hanya memakai log tahap karena satu query, bukan loop.
+
+**Hasil:**
+- `gold draft --no-polish` menghasilkan kandidat identik (hash sama) sambil menampilkan `1-hop 36/36`, `2-hop 36/36`, `3-hop 24/24`, `list/aggregation 13/13`.
+- `--quiet` menghasilkan 0 byte di stderr.
+- Unit test: 39 lulus, 3 integration skip (termasuk test baru untuk bar dan quiet).
+
+**Temuan:**
+- Pada command yang langsung `break` karena cap, bar per seed akan menyesatkan; karena itu bucket draft memakai log angka, sedangkan bar dipakai pada loop panjang yang benar-benar habis (polish, anotasi, embed, load).
+
+**File yang diubah:**
+- `scripts/progress.py` (baru), `scripts/cli.py`
+- `scripts/scrape.py`, `scripts/parse.py`, `scripts/vector.py`, `scripts/llm.py`, `scripts/graph.py`
+- `scripts/stats.py`, `scripts/query.py`, `scripts/retrieval.py`, `scripts/gold.py`
+- `tests/test_progress.py` (baru), `pyproject.toml`, `uv.lock`, `README.md`
