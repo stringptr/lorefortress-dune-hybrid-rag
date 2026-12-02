@@ -483,3 +483,27 @@ Menambahkan endpoint `GET /api/entry/{entry_id}` yang membaca satu `Entry` dari 
 
 **File yang diubah:**
 - `api/main.py`, `web/src/EntryDetail.jsx` (baru), `web/src/App.jsx`, `web/src/styles.css`, `scripts/graph.py`, `tests/test_api.py`, `tests/test_integration.py`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-02 - 21:27 - Peta relasi radial di panel detail
+
+**Commit:** belum di-commit (saran pesan: `feat(ui): draw the entry neighbourhood as a radial map`)
+
+**Deskripsi:**
+Menambahkan komponen `RelationMap` yang menggambar entri terpilih di tengah dan tetangganya pada elips, dengan garis dari pusat ke tiap node. Node `Entry` bisa diklik untuk berpindah, node `Entity` hanya label. Tidak ada dependensi baru dan tidak ada perubahan backend karena datanya sudah dikirim `/api/entry/{entry_id}`.
+
+**Catatan:**
+- Tetangga digabung dari relasi keluar dan backlink, lalu dideduplikasi per `entry_id`. Maksimal 10 node; sisanya dilaporkan di caption "N dari M relasi ditampilkan."
+- SVG dirender tangan, tanpa pustaka graf, supaya tidak menambah berat bundle untuk satu panel.
+- Tata letak deterministik: sudut dibagi rata mulai dari atas. Label dipotong 20 karakter untuk node dan 26 karakter untuk pusat.
+- Node tanpa `is_entry` (Entity) sengaja tidak punya handler klik dan memakai warna muted.
+
+**Hasil:**
+- `npm run build` sukses (229 kB JS, 72,6 kB gzip).
+- Render statis `RelationMap` dengan data contoh diverifikasi lewat esbuild dan `renderToStaticMarkup`: 4 lingkaran (1 pusat + 3 tetangga), 3 label, duplikat `Mentat` tergabung, caption "3 relasi."
+- Tampilan di browser belum dicek dengan data sungguhan.
+
+**Temuan:**
+- Node pada posisi kiri dan kanan elips bisa berdekatan secara vertikal kalau jumlah tetangga banyak. Untuk 10 node masih terbaca; kalau nanti perlu lebih, tata letak lingkaran penuh lebih aman.
+
+**File yang diubah:**
+- `web/src/RelationMap.jsx` (baru), `web/src/EntryDetail.jsx`, `web/src/styles.css`, `README.md`, `docs/PROGRESS.md`

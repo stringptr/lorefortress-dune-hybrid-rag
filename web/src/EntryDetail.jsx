@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import RelationMap from "./RelationMap.jsx";
+
 function RelationList({ heading, relations, empty, onSelect }) {
   return (
     <section className="detail-section">
@@ -105,6 +107,8 @@ export default function EntryDetail({ entryId, onClose, onSelect }) {
               onSelect={onSelect}
             />
           </div>
+
+          <RelationMap entry={entry} onSelect={onSelect} />
 
           <RelationList
             heading="Dirujuk oleh"

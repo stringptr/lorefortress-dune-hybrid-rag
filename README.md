@@ -65,7 +65,7 @@ The page is a read-only retrieval explorer. It shows the top chunks with score, 
 
 `GET /api/health` reports the collection name and point count, or the connection error. `POST /api/search` takes `{"query", "top_k", "rerank"}` and returns the hits. `GET /api/entry/{entry_id}` returns the entry header, fact card, outgoing relations, and backlinks from Neo4j.
 
-Clicking **Lihat detail** on a hit opens that panel. Related entries inside the panel are clickable, so you can walk the graph from a search result.
+Clicking **Lihat detail** on a hit opens that panel. Related entries inside the panel are clickable, so you can walk the graph from a search result. The panel also draws the neighbourhood as a radial map; clickable nodes are entries, undecorated ones are plain entities.
 
 Extraction modes:
 

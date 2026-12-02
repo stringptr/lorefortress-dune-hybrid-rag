@@ -335,6 +335,60 @@ button:disabled {
   color: var(--muted);
 }
 
+.map {
+  margin-top: 0.5rem;
+}
+
+.map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.map-edge {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.map-center {
+  fill: var(--accent);
+}
+
+.map-center-label {
+  fill: var(--text);
+  font-size: 11px;
+}
+
+.map-dot {
+  fill: var(--bg);
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+
+.map-node.clickable {
+  cursor: pointer;
+}
+
+.map-node.clickable:hover .map-dot {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+.map-label {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.map-node.clickable:hover .map-label {
+  fill: var(--accent);
+}
+
+.map-caption {
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
 .error {
   color: var(--danger);
 }
