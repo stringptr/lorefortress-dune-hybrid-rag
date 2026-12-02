@@ -1,0 +1,514 @@
+"""Gold query set via two LLM annotators and one LLM adjudicator (CSV artifacts)."""
+
+from __future__ import annotations
+
+import csv
+import json
+from collections import Counter
+from pathlib import Path
+
+from openai import OpenAI
+
+from . import config, relations
+from .parse import load_entries
+
+LIST_SEP = ";"
+ANNOTATION_FIELDS = [
+    "qid", "verdict", "question", "hops", "type",
+    "gold_answer", "gold_entry_ids", "confidence", "notes",
+]
+CANDIDATE_FIELDS = ["qid", "question", "hops", "type", "seed_entry_ids", "seed_evidence"]
+ADJUDICATION_FIELDS = [
+    "qid", "question", "hops", "type", "seed_entry_ids",
+    "a_verdict", "a_question", "a_hops", "a_answer", "a_entry_ids", "a_confidence",
+    "b_verdict", "b_question", "b_hops", "b_answer", "b_entry_ids", "b_confidence",
+    "answer_match", "entries_jaccard", "hops_match", "needs_adjudication",
+]
+DECISION_FIELDS = ["qid", "verdict", "question", "hops", "type", "gold_answer", "gold_entry_ids", "reason"]
+QUERY_FIELDS = ["qid", "question", "hops", "type", "gold_answer", "gold_entry_ids", "source"]
+
+HOP_CAPS = {1: 60, 2: 60, 3: 40}
+
+
+def _csv_path(name: str) -> Path:
+    return config.GOLD / name
+
+
+def read_csv(name: str) -> list[dict]:
+    path = _csv_path(name)
+    if not path.exists():
+        return []
+    with path.open(newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
+def write_csv(name: str, rows: list[dict], fields: list[str]) -> Path:
+    config.GOLD.mkdir(parents=True, exist_ok=True)
+    path = _csv_path(name)
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({field: row.get(field, "") for field in fields})
+    return path
+
+
+def _split_ids(value: str) -> list[str]:
+    return [part for part in (value or "").replace(",", LIST_SEP).split(LIST_SEP) if part.strip()]
+
+
+def jaccard(left: list[str], right: list[str]) -> float:
+    a, b = set(left), set(right)
+    if not a and not b:
+        return 1.0
+    return len(a & b) / len(a | b)
+
+
+def agreement(a: dict, b: dict) -> dict:
+    answer_match = relations.normalize(a.get("gold_answer", "")) == relations.normalize(b.get("gold_answer", ""))
+    entries = jaccard(_split_ids(a.get("gold_entry_ids", "")), _split_ids(b.get("gold_entry_ids", "")))
+    hops_match = str(a.get("hops", "")) == str(b.get("hops", ""))
+    both_kept = a.get("verdict") != "drop" and b.get("verdict") != "drop"
+    needs = not (answer_match and hops_match and entries >= 0.5 and both_kept)
+    return {
+        "answer_match": answer_match,
+        "entries_jaccard": round(entries, 3),
+        "hops_match": hops_match,
+        "needs_adjudication": needs,
+    }
+
+
+def kappa(pairs: list[tuple[str, str]]) -> float:
+    pairs = [(str(a), str(b)) for a, b in pairs if a != "" and b != ""]
+    if not pairs:
+        return 0.0
+    labels = {label for pair in pairs for label in pair}
+    po = sum(1 for a, b in pairs if a == b) / len(pairs)
+    pe = sum(
+        (sum(1 for a, _ in pairs if a == label) / len(pairs))
+        * (sum(1 for _, b in pairs if b == label) / len(pairs))
+        for label in labels
+    )
+    return round((po - pe) / (1 - pe), 3) if pe != 1 else 1.0
+
+
+# ---------------------------------------------------------------- draft
+
+def _adjacency(entries: list[dict]) -> dict[str, list[dict]]:
+    index = relations.build_index(entries)
+    adj: dict[str, list[dict]] = {}
+    for entry in entries:
+        for edge in relations.card_relations(entry, index):
+            adj.setdefault(edge["source"], []).append(
+                {"label": edge["label"], "key": edge["key"], "value": edge["value"], "target": edge["target"]}
+            )
+        for target in entry["prose_links"]:
+            if target in index.values():
+                adj.setdefault(entry["entry_id"], []).append(
+                    {"label": "MENTIONS", "key": "", "value": "", "target": target}
+                )
+        for kind, targets in (("followed_from", entry["followed_from"]), ("mentioned_in", entry["mentioned_in"])):
+            for target in targets:
+                if target in index.values():
+                    adj.setdefault(entry["entry_id"], []).append(
+                        {"label": "RELATED_TO", "key": kind, "value": "", "target": target}
+                    )
+    for node, edges in adj.items():
+        edges.sort(key=lambda e: (e["label"], e["key"], e["target"]))
+    return adj
+
+
+def draft(limit: int | None = None, polish: bool = False) -> dict:
+    entries = load_entries()
+    titles = {e["entry_id"]: e["title"] for e in entries}
+    adj = _adjacency(entries)
+    return _draft_impl(entries, titles, adj, limit, polish)
+
+
+def _draft_impl(entries, titles, adj, limit, polish):
+    """Build candidates with full node paths (start + edge targets)."""
+    candidates: list[dict] = []
+    seen: set[tuple] = set()
+    for hops, cap in HOP_CAPS.items():
+        count = 0
+        for start in sorted(adj):
+            if count >= cap:
+                break
+            for path in _chains(adj, hops, cap) if False else _paths_from(adj, start, hops, cap):
+                node_ids = [start] + [edge["target"] for edge in path]
+                signature = (hops, tuple(node_ids))
+                if signature in seen:
+                    continue
+                seen.add(signature)
+                evidence = " | ".join(
+                    f"{titles.get(node_ids[i], node_ids[i])} -[{edge['label']}"
+                    + (f":{edge['key']}" if edge["key"] else "")
+                    + f"]-> {titles.get(edge['target'], edge['target'])}"
+                    for i, edge in enumerate(path)
+                )
+                question = _template_question(titles, node_ids, path, hops)
+                candidates.append(
+                    {
+                        "hops": hops,
+                        "type": "fact" if hops == 1 else "path",
+                        "question": question,
+                        "seed_entry_ids": LIST_SEP.join(node_ids),
+                        "seed_evidence": evidence,
+                    }
+                )
+                count += 1
+                if count >= cap:
+                    break
+    if polish:
+        _polish(candidates, entries)
+    if limit:
+        candidates = candidates[:limit]
+    rows = [{"qid": f"q{i + 1:04d}", **c} for i, c in enumerate(candidates)]
+    path = write_csv("candidates.csv", rows, CANDIDATE_FIELDS)
+    hops = Counter(str(r["hops"]) for r in rows)
+    return {"candidates": len(rows), "by_hops": dict(hops), "output": str(path)}
+
+
+def _paths_from(adj, start, depth, cap):
+    found = []
+    stack = [(start, [])]
+    while stack and len(found) < cap:
+        node, path = stack.pop()
+        if len(path) == depth:
+            found.append(path)
+            continue
+        for edge in reversed(adj.get(node, [])):
+            if edge["target"] == start:
+                continue
+            stack.append((edge["target"], path + [edge]))
+    return found
+
+
+def _template_question(titles, node_ids, path, hops):
+    start = titles.get(node_ids[0], node_ids[0])
+    if hops == 1:
+        return f"What is the {path[0]['label']} recorded for {start}?"
+    labels = " then ".join(edge["label"] for edge in path)
+    return f"Starting from {start}, follow {labels}; which entry is reached?"
+
+
+def _polish(candidates, entries):
+    client = _client()
+    by_id = {e["entry_id"]: e for e in entries}
+    for row in candidates:
+        context = _context(_split_ids(row["seed_entry_ids"]), by_id)
+        prompt = (
+            "Rewrite this into one natural research question. Keep it answerable from the "
+            f"evidence only. Return JSON {{\"question\": str}}.\n\nDraft: {row['question']}\n"
+            f"Evidence:\n{context}"
+        )
+        try:
+            data = _chat_json(client, config.LLM_MODEL, prompt)
+            if data.get("question"):
+                row["question"] = str(data["question"])
+        except Exception:  # noqa: BLE001 - polish is best-effort
+            continue
+
+
+# ---------------------------------------------------------------- annotate
+
+ANNOTATE_SYSTEM = """You are a strict annotation judge for a Dune knowledge-graph benchmark.
+You receive one candidate question and the seed entries it was drawn from, with facts and text
+excerpts. Decide whether the question is valid and answerable from the given evidence, and fill
+the gold fields.
+
+Return JSON only:
+{"verdict": "keep"|"fix"|"drop",
+ "question": str,
+ "hops": 1|2|3,
+ "type": "fact"|"list"|"path",
+ "gold_answer": str,
+ "gold_entry_ids": [str],
+ "confidence": 0.0-1.0,
+ "notes": str}
+
+Rules: answer only from the evidence; "fix" if you rewrote the question; "drop" if the evidence
+does not support a unique answer; gold_entry_ids are entry slugs backing the answer (may be empty)."""
+
+
+def _client() -> OpenAI:
+    return OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY)
+
+
+def _chat_json(client: OpenAI, model: str, prompt: str, system: str | None = None) -> dict:
+    messages = ([{"role": "system", "content": system}] if system else []) + [
+        {"role": "user", "content": prompt}
+    ]
+    kwargs = {"model": model, "messages": messages, "temperature": 0}
+    try:
+        response = client.chat.completions.create(response_format={"type": "json_object"}, **kwargs)
+    except Exception:  # noqa: BLE001 - endpoint may reject response_format
+        response = client.chat.completions.create(**kwargs)
+    try:
+        return json.loads(response.choices[0].message.content or "{}")
+    except json.JSONDecodeError:
+        return {}
+
+
+def _context(entry_ids: list[str], by_id: dict, max_chars: int = 1200) -> str:
+    parts = []
+    for eid in entry_ids:
+        entry = by_id.get(eid)
+        if not entry:
+            continue
+        facts = "; ".join(f"{f['key']}: {f['value']}" for f in entry["facts"])
+        text = (entry.get("lead", "") + " " + (entry.get("tldr") or "") + " "
+                + " ".join(s["text"] for s in entry.get("sections", [])[:2]))[:max_chars]
+        parts.append(f"### {entry['title']} ({eid})\nFacts: {facts}\nText: {text}")
+    return "\n\n".join(parts)
+
+
+def _normalize_annotation(qid: str, data: dict) -> dict:
+    hops = data.get("hops", 1)
+    try:
+        hops = int(hops)
+    except (TypeError, ValueError):
+        hops = 1
+    ids = data.get("gold_entry_ids") or []
+    if not isinstance(ids, list):
+        ids = [ids]
+    try:
+        confidence = float(data.get("confidence", 0))
+    except (TypeError, ValueError):
+        confidence = 0.0
+    verdict = data.get("verdict", "fix")
+    if verdict not in {"keep", "fix", "drop"}:
+        verdict = "fix"
+    return {
+        "qid": qid,
+        "verdict": verdict,
+        "question": str(data.get("question", "")),
+        "hops": hops if hops in {1, 2, 3} else 1,
+        "type": str(data.get("type", "fact")),
+        "gold_answer": str(data.get("gold_answer", "")),
+        "gold_entry_ids": LIST_SEP.join(str(i) for i in ids if str(i).strip()),
+        "confidence": round(max(0.0, min(1.0, confidence)), 3),
+        "notes": str(data.get("notes", ""))[:500],
+    }
+
+
+def annotate(annotator: str, limit: int | None = None) -> dict:
+    if annotator not in {"a", "b"}:
+        raise SystemExit("--annotator must be a or b")
+    model = config.GOLD_ANNOTATOR_A_MODEL if annotator == "a" else config.GOLD_ANNOTATOR_B_MODEL
+    candidates = read_csv("candidates.csv")
+    if not candidates:
+        raise SystemExit("no candidates; run `hybridrag gold draft` first")
+    if limit:
+        candidates = candidates[:limit]
+    entries = load_entries()
+    by_id = {e["entry_id"]: e for e in entries}
+
+    cache_dir = config.GOLD_CACHE / f"annotator_{annotator}"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    client = _client()
+    done = cached = 0
+    for row in candidates:
+        qid = row["qid"]
+        cache = cache_dir / f"{qid}.json"
+        if cache.exists():
+            cached += 1
+            continue
+        prompt = (
+            f"Question: {row['question']}\nHops (draft): {row['hops']}\n"
+            f"Seed entries:\n{_context(_split_ids(row['seed_entry_ids']), by_id)}"
+        )
+        announcement = _normalize_annotation(qid, _chat_json(client, model, prompt, ANNOTATE_SYSTEM))
+        cache.write_text(json.dumps(announcement, ensure_ascii=False, indent=1), encoding="utf-8")
+        done += 1
+
+    rows = [
+        json.loads((cache_dir / f"{row['qid']}.json").read_text(encoding="utf-8"))
+        for row in candidates
+        if (cache_dir / f"{row['qid']}.json").exists()
+    ]
+    path = write_csv(f"annotation_{annotator}.csv", rows, ANNOTATION_FIELDS)
+    return {"annotator": annotator, "model": model, "annotated": done, "cached": cached,
+            "rows": len(rows), "output": str(path)}
+
+
+# ---------------------------------------------------------------- merge / adjudicate
+
+def merge() -> dict:
+    a_rows = {r["qid"]: r for r in read_csv("annotation_a.csv")}
+    b_rows = {r["qid"]: r for r in read_csv("annotation_b.csv")}
+    candidates = read_csv("candidates.csv")
+    if not a_rows or not b_rows:
+        raise SystemExit("missing annotation_a.csv or annotation_b.csv")
+    rows = []
+    disagreements = 0
+    for cand in candidates:
+        qid = cand["qid"]
+        a, b = a_rows.get(qid), b_rows.get(qid)
+        if not a or not b:
+            continue
+        metrics = agreement(a, b)
+        disagreements += int(metrics["needs_adjudication"])
+        rows.append(
+            {
+                "qid": qid,
+                "question": cand["question"],
+                "hops": cand["hops"],
+                "type": cand["type"],
+                "seed_entry_ids": cand["seed_entry_ids"],
+                "a_verdict": a["verdict"], "a_question": a["question"], "a_hops": a["hops"],
+                "a_answer": a["gold_answer"], "a_entry_ids": a["gold_entry_ids"],
+                "a_confidence": a["confidence"],
+                "b_verdict": b["verdict"], "b_question": b["question"], "b_hops": b["hops"],
+                "b_answer": b["gold_answer"], "b_entry_ids": b["gold_entry_ids"],
+                "b_confidence": b["confidence"],
+                **metrics,
+            }
+        )
+    path = write_csv("adjudication.csv", rows, ADJUDICATION_FIELDS)
+    return {"rows": len(rows), "needs_adjudication": disagreements,
+            "answer_agreement": round(1 - disagreements / len(rows), 3) if rows else 0,
+            "output": str(path)}
+
+
+ADJUDICATE_SYSTEM = """You are the adjudicator for a Dune benchmark gold set. Two annotators
+independently labelled one candidate question. Decide the final label using only the evidence.
+Return JSON only:
+{"verdict": "keep"|"fix"|"drop", "question": str, "hops": 1|2|3, "type": str,
+ "gold_answer": str, "gold_entry_ids": [str], "reason": str}
+"drop" when the evidence cannot support a unique answer."""
+
+
+def adjudicate(only_disagreements: bool = True, limit: int | None = None) -> dict:
+    rows = read_csv("adjudication.csv")
+    if not rows:
+        raise SystemExit("no adjudication.csv; run `hybridrag gold merge` first")
+    if only_disagreements:
+        rows = [r for r in rows if str(r["needs_adjudication"]).lower() == "true"]
+    if limit:
+        rows = rows[:limit]
+    entries = load_entries()
+    by_id = {e["entry_id"]: e for e in entries}
+    cache_dir = config.GOLD_CACHE / "adjudicator"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    client = _client()
+    done = cached = 0
+    for row in rows:
+        qid = row["qid"]
+        cache = cache_dir / f"{qid}.json"
+        if cache.exists():
+            cached += 1
+            continue
+        prompt = (
+            f"Question: {row['question']}\nSeed entries:\n{_context(_split_ids(row['seed_entry_ids']), by_id)}\n"
+            f"Annotator A: {row['a_verdict']} | answer={row['a_answer']} | entries={row['a_entry_ids']} | hops={row['a_hops']}\n"
+            f"Annotator B: {row['b_verdict']} | answer={row['b_answer']} | entries={row['b_entry_ids']} | hops={row['b_hops']}"
+        )
+        decision = _chat_json(client, config.GOLD_ADJUDICATOR_MODEL, prompt, ADJUDICATE_SYSTEM)
+        decision["qid"] = qid
+        cache.write_text(json.dumps(decision, ensure_ascii=False, indent=1), encoding="utf-8")
+        done += 1
+    decisions = []
+    for row in rows:
+        cache = cache_dir / f"{row['qid']}.json"
+        if not cache.exists():
+            continue
+        data = json.loads(cache.read_text(encoding="utf-8"))
+        decisions.append(_normalize_decision(row["qid"], data))
+    path = write_csv("decisions.csv", decisions, DECISION_FIELDS)
+    return {"adjudicated": done, "cached": cached, "rows": len(decisions),
+            "model": config.GOLD_ADJUDICATOR_MODEL, "output": str(path)}
+
+
+def _normalize_decision(qid: str, data: dict) -> dict:
+    base = _normalize_annotation(qid, data)
+    return {
+        "qid": qid,
+        "verdict": base["verdict"],
+        "question": base["question"],
+        "hops": base["hops"],
+        "type": base["type"],
+        "gold_answer": base["gold_answer"],
+        "gold_entry_ids": base["gold_entry_ids"],
+        "reason": str(data.get("reason", ""))[:500],
+    }
+
+
+# ---------------------------------------------------------------- finalize / kappa
+
+def finalize() -> dict:
+    rows = read_csv("adjudication.csv")
+    decisions = {r["qid"]: r for r in read_csv("decisions.csv")}
+    final: list[dict] = []
+    for row in rows:
+        if str(row["needs_adjudication"]).lower() != "true":
+            source = "agreed"
+            chosen = {
+                "verdict": row["a_verdict"] if row["a_verdict"] != "drop" else row["b_verdict"],
+                "question": row["a_question"] or row["b_question"],
+                "hops": row["a_hops"] or row["b_hops"],
+                "type": row.get("type", "fact"),
+                "gold_answer": row["a_answer"] or row["b_answer"],
+                "gold_entry_ids": row["a_entry_ids"] or row["b_entry_ids"],
+            }
+        else:
+            decision = decisions.get(row["qid"])
+            if not decision or decision["verdict"] == "drop":
+                continue
+            source = "adjudicated"
+            chosen = decision
+        if chosen["verdict"] == "drop":
+            continue
+        final.append(
+            {
+                "qid": row["qid"],
+                "question": chosen["question"],
+                "hops": chosen["hops"],
+                "type": chosen["type"],
+                "gold_answer": chosen["gold_answer"],
+                "gold_entry_ids": chosen["gold_entry_ids"],
+                "source": source,
+            }
+        )
+    path = write_csv("queries.csv", final, QUERY_FIELDS)
+    hops = Counter(str(r["hops"]) for r in final)
+    return {"queries": len(final), "by_hops": dict(hops), "output": str(path),
+            "validation": validate()}
+
+
+def validate() -> dict:
+    entries = load_entries()
+    known = set(relations.build_index(entries).values())
+    rows = read_csv("queries.csv") or read_csv("candidates.csv")
+    unknown: Counter[str] = Counter()
+    seen: set[str] = set()
+    duplicates = 0
+    for row in rows:
+        for eid in _split_ids(row.get("gold_entry_ids", "")):
+            if eid not in known:
+                unknown[eid] += 1
+        key = relations.normalize(row.get("question", ""))
+        if key in seen:
+            duplicates += 1
+        seen.add(key)
+    return {
+        "rows": len(rows),
+        "unknown_entry_ids": unknown.most_common(10),
+        "duplicate_questions": duplicates,
+    }
+
+
+def report_kappa() -> dict:
+    a_rows = {r["qid"]: r for r in read_csv("annotation_a.csv")}
+    b_rows = {r["qid"]: r for r in read_csv("annotation_b.csv")}
+    shared = sorted(set(a_rows) & set(b_rows))
+    verdict_pairs = [(a_rows[q]["verdict"], b_rows[q]["verdict"]) for q in shared]
+    hop_pairs = [(a_rows[q]["hops"], b_rows[q]["hops"]) for q in shared]
+    return {
+        "shared": len(shared),
+        "kappa_verdict": kappa(verdict_pairs),
+        "kappa_hops": kappa(hop_pairs),
+        "verdict_agreement": round(
+            sum(1 for a, b in verdict_pairs if a == b) / len(verdict_pairs), 3
+        ) if verdict_pairs else 0,
+    }

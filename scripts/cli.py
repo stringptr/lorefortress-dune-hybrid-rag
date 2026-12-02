@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 
-from . import graph, llm, parse, scrape, stats, vector
+from . import gold, graph, llm, parse, scrape, stats, vector
 from .query import ask, verify
 
 
@@ -49,6 +49,26 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("stats", help="print corpus, graph, and vector counts")
     sub.add_parser("verify", help="run the canned end-to-end checks")
 
+    gold_p = sub.add_parser("gold", help="build the gold query set with LLM annotators")
+    gold_sub = gold_p.add_subparsers(dest="gold_command", required=True)
+
+    draft_p = gold_sub.add_parser("draft", help="generate candidate questions from graph chains")
+    draft_p.add_argument("--limit", type=int, default=None)
+    draft_p.add_argument("--polish", action="store_true", help="rewrite drafts with the LLM")
+
+    annotate_p = gold_sub.add_parser("annotate", help="annotate candidates with one LLM")
+    annotate_p.add_argument("--annotator", choices=["a", "b"], required=True)
+    annotate_p.add_argument("--limit", type=int, default=None)
+
+    gold_sub.add_parser("merge", help="merge both annotations into the adjudication CSV")
+
+    adjudicate_p = gold_sub.add_parser("adjudicate", help="resolve disagreements with the judge LLM")
+    adjudicate_p.add_argument("--all", action="store_true", help="adjudicate every row, not only disagreements")
+    adjudicate_p.add_argument("--limit", type=int, default=None)
+
+    gold_sub.add_parser("finalize", help="write gold/queries.csv from agreed + adjudicated rows")
+    gold_sub.add_parser("kappa", help="report inter-annotator agreement")
+
     args = parser.parse_args(argv)
 
     if args.command == "scrape":
@@ -74,6 +94,24 @@ def main(argv: list[str] | None = None) -> None:
         _print(stats.stats())
     elif args.command == "verify":
         _print(verify())
+    elif args.command == "gold":
+        _print(_run_gold(args))
+
+
+def _run_gold(args) -> dict:
+    if args.gold_command == "draft":
+        return gold.draft(limit=args.limit, polish=args.polish)
+    if args.gold_command == "annotate":
+        return gold.annotate(args.annotator, limit=args.limit)
+    if args.gold_command == "merge":
+        return gold.merge()
+    if args.gold_command == "adjudicate":
+        return gold.adjudicate(only_disagreements=not args.all, limit=args.limit)
+    if args.gold_command == "finalize":
+        return gold.finalize()
+    if args.gold_command == "kappa":
+        return gold.report_kappa()
+    raise SystemExit(f"unknown gold step: {args.gold_command}")
 
 
 if __name__ == "__main__":

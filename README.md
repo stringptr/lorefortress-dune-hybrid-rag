@@ -53,6 +53,24 @@ podman compose exec ollama ollama pull qwen3:1.7b
 podman compose exec ollama ollama pull qwen3:8b   # RAGAS judge only
 ```
 
+## Gold query set
+
+Two LLM annotators label candidate questions independently; a third adjudicates disagreements.
+Everything is CSV under `gold/` (committed).
+
+```sh
+uv run hybridrag gold draft                       # candidates.csv from graph chains
+uv run hybridrag gold annotate --annotator a      # annotation_a.csv
+uv run hybridrag gold annotate --annotator b      # annotation_b.csv (independent)
+uv run hybridrag gold merge                       # adjudication.csv
+uv run hybridrag gold adjudicate                  # decisions.csv (disagreements only)
+uv run hybridrag gold finalize                    # queries.csv + validation
+uv run hybridrag gold kappa                       # inter-annotator agreement
+```
+
+Per-annotator and adjudicator models come from `.env` (`GOLD_ANNOTATOR_A_MODEL`,
+`GOLD_ANNOTATOR_B_MODEL`, `GOLD_ADJUDICATOR_MODEL`).
+
 ## Configuration
 
 Set these in `.env` (see `.env.example`); CLI flags override where available.
@@ -66,6 +84,9 @@ Set these in `.env` (see `.env.example`); CLI flags override where available.
 | `RERANK_MODEL` | `BAAI/bge-reranker-base` | reranker model |
 | `LLM_MODEL` | `qwen3:1.7b` | extraction and generator |
 | `RAGAS_JUDGE_MODEL` | `qwen3:8b` | RAGAS judge, must differ from the generator |
+| `GOLD_ANNOTATOR_A_MODEL` | `qwen3:1.7b` | gold-set annotator A |
+| `GOLD_ANNOTATOR_B_MODEL` | `qwen3:4b` | gold-set annotator B (independent) |
+| `GOLD_ADJUDICATOR_MODEL` | `qwen3:8b` | resolves annotator disagreements |
 
 Changing `EMBED_MODEL` or the chunking settings requires `embed --recreate`.
 

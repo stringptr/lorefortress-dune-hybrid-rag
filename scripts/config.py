@@ -37,3 +37,9 @@ LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "ollama")
 LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:7b-instruct")
 RAGAS_JUDGE_MODEL = os.getenv("RAGAS_JUDGE_MODEL", "qwen3:8b")
+
+# Gold-set annotation roles (any Ollama/OpenAI-compatible model)
+GOLD_ANNOTATOR_A_MODEL = os.getenv("GOLD_ANNOTATOR_A_MODEL", "qwen3:1.7b")
+GOLD_ANNOTATOR_B_MODEL = os.getenv("GOLD_ANNOTATOR_B_MODEL", "qwen3:4b")
+GOLD_ADJUDICATOR_MODEL = os.getenv("GOLD_ADJUDICATOR_MODEL", "qwen3:8b")
+GOLD_CACHE = DATA / "gold"
