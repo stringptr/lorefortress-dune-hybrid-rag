@@ -156,3 +156,29 @@ Menyesuaikan generator kandidat gold agar menghasilkan 100 pertanyaan final (33 
 - `scripts/gold.py`, `scripts/cli.py`, `tests/test_gold.py`
 - `gold/candidates.csv`
 - `docs/PROJECT_OVERVIEW.md`, `docs/TASK_SPLIT.md`
+
+## 2026-12-02 - 11:40 - Retriever vector, graph, BM25, dan hybrid
+
+**Commit:** e6b74f6
+
+**Deskripsi:**
+Menambahkan `scripts/retrieval.py` dengan empat retriever entry-level: vector (Qdrant, dedup per entry), graph (entity linking lalu traversal Cypher 1–3 hop), BM25 in-memory dengan title boost, dan hybrid (Reciprocal Rank Fusion vector+graph). CLI mendapat `hybridrag retrieve --method ... --k --depth`.
+
+**Catatan:**
+- Semua retriever mengembalikan peringkat entry agar qrels entry-level dipakai adil; chunk tetap di Qdrant dan dihubungkan lewat `entry_id`.
+- Entity linking memakai `relations.build_index` (judul, slug, "Other names", `gold/aliases.json`).
+- Graph/hybrid menangkap error koneksi dan mengembalikan `error` alih-alih crash.
+- BM25 memakai judul diulang tiga kali plus bonus frasa judul, karena idf korpus sangat datar (Atreides muncul di 352 dari 433 halaman).
+
+**Hasil:**
+- 37 unit test lulus, 3 integration skip.
+- `retrieve --method bm25 "House Atreides"` menempatkan `house-atreides` di rank 1.
+- Graph/vector belum diuji live (Neo4j/Qdrant tertutup di sandbox).
+
+**Temuan:**
+- BM25 murni menempatkan House Ginaz di atas House Atreides karena normalisasi panjang; tanpa boost judul, baseline sparse terlalu lemah untuk perbandingan.
+- Entity linking terverifikasi offline: "Who rules Arrakis?" → `arrakis`, "Abulurd Harkonnen" → `abulurd-harkonnen`; seed tidak terlihat di output graph saat koneksi Neo4j gagal karena hasil dikembalikan setelah query.
+
+**File yang diubah:**
+- `scripts/retrieval.py`, `scripts/cli.py`, `tests/test_retrieval.py`
+- `README.md`, `docs/PROJECT_OVERVIEW.md`
