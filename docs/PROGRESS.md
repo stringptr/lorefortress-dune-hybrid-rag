@@ -344,3 +344,23 @@ Run `evaluate --method hybrid --generate --judge` pertama menghasilkan 85/94 jaw
 
 **File yang diubah:**
 - `scripts/generate.py`, `scripts/evaluate.py`, `tests/test_generate.py`, `tests/test_evaluate.py`
+
+## 2026-12-02 - 23:45 - JSON mode generator dan chunk konteks relevan
+
+**Commit:** b4a2e69
+
+**Deskripsi:**
+Regenerate pertama dengan fix /no_think masih menghasilkan 63/94 jawaban kosong: endpoint OpenAI-compat Ollama mengabaikan soft switch. Dua perbaikan: (1) `_chat` generator kini memakai `response_format={"type":"json_object"}` berbentuk `{"answer": str}` — jalur yang sama yang terbukti menghasilkan konten saat anotasi gold, karena Ollama menonaktifkan thinking untuk structured output; fallback ke plain-text bila endpoint menolak. (2) `vector.chunks_for_entries` menerima `query` dan melakukan ANN per entry sehingga chunk konteks dipilih berdasarkan relevansi terhadap pertanyaan, bukan urutan scroll acak.
+
+**Catatan:**
+- Recall@K/MRR tidak terpengaruh (retrieval tidak diubah); yang berubah adalah kualitas konteks dan keluaran generator.
+- `max_tokens` generator naik ke 400.
+
+**Hasil:**
+- Unit test: 78 lulus, 3 integration skip (3 test baru).
+
+**Temuan:**
+- Prompt JSON perlu escape `{{"answer": str}}` pada RAG_SYSTEM karena sistem prompt di-`format()`; closed-book tidak di-format sehingga pakai kurung tunggal.
+
+**File yang diubah:**
+- `scripts/generate.py`, `scripts/vector.py`, `tests/test_generate.py`, `tests/test_vector.py`
