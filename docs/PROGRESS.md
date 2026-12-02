@@ -427,3 +427,32 @@ Rerun hybrid dengan judge terkalibrasi membuktikan perubahan diterapkan (2 verdi
 **File yang diubah:**
 - `scripts/evaluate.py`, `scripts/cli.py`, `tests/test_evaluate.py`
 - `results/hybrid.jsonl`, `results/hybrid.summary.json`
+## 2026-12-02 - 14:44 - UI React + FastAPI untuk demo retrieval
+
+**Commit:** belum di-commit (saran pesan: `feat(ui): add React retrieval explorer with FastAPI backend`)
+
+**Deskripsi:**
+Menambahkan UI React (Vite) dengan backend FastAPI untuk melihat hasil retrieval vektor: skor, judul, section, teks, dan tautan ke halaman sumber. `scripts/vector.search` sekarang mengembalikan `url` dan teks utuh, dan model embedding di-cache agar tidak dimuat ulang setiap query.
+
+**Catatan:**
+- Rencana awal memakai Streamlit dan sempat jalan. Diganti React + FastAPI atas permintaan, sebelum ada commit. `ui/app.py` dihapus supaya hanya ada satu UI.
+- Frontend memanggil `/api/search` lewat proxy Vite, jadi tidak perlu CORS di dev. Dua proses: uvicorn di 8000, Vite di 5173.
+- FastAPI dan uvicorn masuk grup dependensi `ui`; `httpx` masuk grup `dev` untuk `TestClient`.
+- Backend mengembalikan 503 dengan pesan jelas saat Qdrant mati, tidak melempar traceback. `GET /api/health` melaporkan status koleksi.
+- Pemotongan teks 240 karakter dihapus dari backend. UI menampilkan teks penuh dalam kotak bergulir. Efek samping: output `hybridrag ask` lebih panjang.
+- Belum ada generator jawaban, jadi UI hanya menampilkan passage.
+
+**Hasil:**
+- Unit test: 19 lulus, 3 integration skip (16 lama + 3 test API).
+- `uvicorn api.main:app` boot; `/api/health` mengembalikan `ok:false` dan nama koleksi saat Qdrant mati; `/api/search` membalas 503 dengan pesan yang terbaca.
+- `npm run build` sukses (225 kB JS, 71 kB gzip).
+- Jalur render React belum diuji di browser karena Qdrant tidak berjalan di sini.
+
+**Temuan:**
+- Koleksi Qdrant punya nama berbeda di dua tempat: `scripts/config.py` default `dune_chunks`, `.env.example` memakai `chunks`. Kalau `.env` tidak lengkap, `embed` dan `ask` bisa menunjuk koleksi berbeda dan UI tampak kosong tanpa error. Default di `config.py` sudah diseragamkan ke `chunks`.
+- `EMBED_MODEL` dan `LLM_MODEL` di `config.py` masih berbeda dari `.env.example`; belum diubah.
+- Salinan kerja ini tidak punya `data/` maupun `.env`, jadi verifikasi live terhadap Qdrant tidak bisa dilakukan di sini.
+
+**File yang diubah:**
+- `api/main.py`, `api/__init__.py`, `tests/test_api.py`, `web/package.json`, `web/package-lock.json`, `web/vite.config.js`, `web/index.html`, `web/.gitignore`, `web/src/main.jsx`, `web/src/App.jsx`, `web/src/styles.css` (baru)
+- `scripts/vector.py`, `scripts/config.py`, `pyproject.toml`, `uv.lock`, `README.md`, `docs/PROGRESS.md`

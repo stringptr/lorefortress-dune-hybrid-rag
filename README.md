@@ -49,6 +49,21 @@ hybridrag embed                       # chunk/embed/upsert progress
 hybridrag --quiet stats > stats.json  # JSON only
 ```
 
+## UI
+
+Two processes: the FastAPI backend and the Vite dev server, which proxies `/api` to port 8000.
+
+```sh
+# terminal 1
+uv run --group ui uvicorn api.main:app --reload --port 8000
+
+# terminal 2
+cd web && npm install && npm run dev    # http://localhost:5173
+```
+
+The page is a read-only retrieval explorer. It shows the top chunks with score, section, full text, and a link back to the source entry. Qdrant must be reachable with a populated collection. It does not generate answers yet.
+
+`GET /api/health` reports the collection name and point count, or the connection error. `POST /api/search` takes `{"query", "top_k", "rerank"}` and returns the hits.
 Extraction modes:
 
 - `structured` (default): fact card rows, prose `MENTIONS`, followed-from / mentioned-in.

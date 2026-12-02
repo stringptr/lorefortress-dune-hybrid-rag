@@ -1,0 +1,132 @@
+import { useEffect, useState } from "react";
+
+function formatScore(hit) {
+  return typeof hit.rerank_score === "number" ? hit.rerank_score.toFixed(4) : hit.score.toFixed(4);
+}
+
+export default function App() {
+  const [health, setHealth] = useState(null);
+  const [query, setQuery] = useState("");
+  const [topK, setTopK] = useState(5);
+  const [rerank, setRerank] = useState(false);
+  const [status, setStatus] = useState("idle");
+  const [hits, setHits] = useState([]);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    fetch("/api/health")
+      .then((response) => response.json())
+      .then(setHealth)
+      .catch(() => setHealth({ ok: false, error: "API tidak bisa dihubungi" }));
+  }, []);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const text = query.trim();
+    if (!text) return;
+
+    setStatus("loading");
+    setError(null);
+
+    try {
+      const response = await fetch("/api/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: text, top_k: Number(topK), rerank }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.detail ?? `HTTP ${response.status}`);
+
+      setHits(body.hits);
+      setStatus("done");
+    } catch (err) {
+      setHits([]);
+      setError(err.message);
+      setStatus("error");
+    }
+  }
+
+  return (
+    <div className="shell">
+      <header>
+        <h1>Dune Lore Retrieval</h1>
+        <p className="sub">
+          Passage hasil retrieval vektor dari Lore Fortress. Jawaban generatif belum aktif.
+        </p>
+        {health && (
+          <p className={health.ok ? "health ok" : "health bad"}>
+            {health.ok
+              ? `${health.points} chunk di koleksi ${health.collection}`
+              : `Qdrant tidak terjangkau: ${health.error}`}
+          </p>
+        )}
+      </header>
+
+      <div className="layout">
+        <aside>
+          <form onSubmit={handleSubmit}>
+            <label htmlFor="query">Pertanyaan</label>
+            <input
+              id="query"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Why is Arrakis important?"
+              autoComplete="off"
+            />
+
+            <label htmlFor="topk">Jumlah hasil: {topK}</label>
+            <input
+              id="topk"
+              type="range"
+              min="1"
+              max="20"
+              value={topK}
+              onChange={(event) => setTopK(event.target.value)}
+            />
+
+            <label className="toggle">
+              <input
+                type="checkbox"
+                checked={rerank}
+                onChange={(event) => setRerank(event.target.checked)}
+              />
+              Rerank
+            </label>
+
+            <button type="submit" disabled={status === "loading" || !query.trim()}>
+              {status === "loading" ? "Mencari..." : "Cari"}
+            </button>
+          </form>
+        </aside>
+
+        <main>
+          {error && <p className="error">{error}</p>}
+
+          {status === "idle" && (
+            <p className="empty">Masukkan pertanyaan untuk melihat passage yang paling relevan.</p>
+          )}
+
+          {status === "done" && hits.length === 0 && <p className="empty">Tidak ada hasil.</p>}
+
+          <ol className="hits">
+            {hits.map((hit, index) => (
+              <li key={`${hit.entry_id}:${hit.section}:${index}`} className="hit">
+                <div className="hit-head">
+                  <h2>{hit.title}</h2>
+                  <span className="section">{hit.section}</span>
+                  <span className="score">{formatScore(hit)}</span>
+                </div>
+                <p className="text">{hit.text}</p>
+                {hit.url && (
+                  <a href={hit.url} target="_blank" rel="noreferrer">
+                    Buka sumber
+                  </a>
+                )}
+              </li>
+            ))}
+          </ol>
+        </main>
+      </div>
+    </div>
+  );
+}

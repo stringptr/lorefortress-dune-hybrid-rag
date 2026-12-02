@@ -33,4 +33,5 @@ module-root = "."
 markers = ["integration: requires Neo4j and Qdrant (docker compose up -d)"]
 
 [dependency-groups]
-dev = ["pytest>=9.2.0"]
+dev = ["pytest>=9.2.0", "httpx>=0.28"]
+ui = ["fastapi>=0.115", "uvicorn>=0.32"]
