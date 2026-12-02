@@ -126,7 +126,8 @@ def sheets(force: bool = False) -> dict:
 
 def check_sheets() -> dict:
     """Report blank or invalid cells before merging; never changes files."""
-    known = set(relations.build_index(load_entries()).values())
+    entries = load_entries()
+    known = {entry["entry_id"] for entry in entries} | set(relations.build_index(entries).values())
     duplicates: set[str] = set()
     report: dict[str, dict] = {}
     for annotator in ("a", "b"):
@@ -822,7 +823,7 @@ def mix_report(rows: list[dict]) -> dict:
 
 def validate() -> dict:
     entries = load_entries()
-    known = set(relations.build_index(entries).values())
+    known = {entry["entry_id"] for entry in entries} | set(relations.build_index(entries).values())
     rows = read_csv("queries.csv") or read_csv("candidates.csv")
     unknown: Counter[str] = Counter()
     seen: set[str] = set()

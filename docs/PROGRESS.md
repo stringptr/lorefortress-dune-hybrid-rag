@@ -286,3 +286,40 @@ Menambahkan `hybridrag gold adjudicate-sheet` yang membuat `gold/decisions.csv` 
 **File yang diubah:**
 - `scripts/gold.py`, `scripts/cli.py`, `tests/test_gold.py`
 - `gold/ADJUDICATION_GUIDE.md` (baru), `README.md`
+## 2026-12-02 - 23:43 - Anotasi gold set dengan GLM, Kimi, dan Claude Haiku
+
+**Commit:** belum di-commit
+
+**Deskripsi:**
+Mengisi 109 kandidat gold query set dengan dua anotator LLM dari keluarga berbeda dan satu adjudicator, mengikuti `gold/ANNOTATION_GUIDE.md`. Hasilnya 94 query final setelah adjudikasi. Karena key API langganan OpenCode sudah kedaluwarsa, anotasi dijalankan lewat `opencode run` memakai `scripts/gold_go.py` baru, bukan `hybridrag gold annotate` yang memanggil HTTP.
+
+**Catatan:**
+- Model: anotator A `opencode-go/glm-5.3-flash`, anotator B `opencode-go/kimi-k3`, adjudicator `opencode-go/claude-haiku-5-5`. Tiga keluarga berbeda.
+- `gold/annotation_a.csv` dan `b.csv` diisi per batch 8 baris, cache per `qid` di `data/gold/go/`. Rerun tidak mengulang baris yang sudah selesai.
+- `data/` tidak ada di salinan kerja, jadi korpus dibangun ulang: 433 halaman, 253 fact card, coverage 58,4%, identik dengan angka sebelumnya.
+- `gold annotate` dan `gold adjudicate` resmi tidak dipakai karena `TOKENHARBOR_API_KEY` dan credential OpenCode sudah expired (HTTP 401). `scripts/gold_go.py` memakai `opencode run` di langganan yang sama.
+- Setelah `gold finalize`, `python -m scripts.gold_go postprocess` wajib dijalankan lagi kalau `finalize` diulang, karena baris list/aggregation dihitung ulang dari `seed_entry_ids`.
+
+**Hasil:**
+- Anotator A: 36 keep, 57 fix, 16 drop. Anotator B: 39 keep, 48 fix, 22 drop.
+- `gold merge`: 40 baris perlu adjudikasi, answer agreement 0,633.
+- `gold kappa`: verdict 0,72; hops 0,942; verdict agreement 0,826.
+- Adjudikasi 40 baris: 25 keep, 15 drop. Final 94 query, 69 agreed dan 25 adjudicated.
+- Mix final: 30 hop-1, 30 hop-2, 23 hop-3, 11 list/aggregation. Dalam toleransi target (33/33/22/12, ±3), total 94 dari target 100.
+- Validasi final: 0 slug asing, 0 pertanyaan duplikat, 0 jawaban kosong pada baris non-drop.
+- Unit test: 47 lulus, 3 integration skip (4 test baru untuk `gold_go`).
+
+**Temuan:**
+- `gold.py` memakai `set(relations.build_index(...).values())` sebagai daftar slug sah. Karena `build_index` menyimpan satu nilai per kunci, entry yang title ternormalisasinya bertabrakan (mis. `old-earth` dengan "Old Earth") tidak pernah muncul sebagai value dan dilaporkan sebagai slug asing. Diperbaiki dengan menambahkan seluruh `entry_id` ke himpunan itu di `check_sheets` dan `validate`.
+- Empat baris list menjawab "N entries, listed in gold_entry_ids", bukan daftar judul. `postprocess` menggantinya dengan judul asli dari korpus.
+- Satu baris aggregation (q0107) memasukkan hub `paul-atreides` ke `gold_entry_ids` sehingga jumlah id (3) tidak sama dengan jawaban (2). `postprocess` sekarang menurunkan ulang semua baris list/aggregation dari `seed_entry_ids` tanpa hub, sehingga jumlah id, jawaban, dan bukti konsisten.
+- Sebagian jawaban fact berupa kalimat panjang, bukan frasa pendek. Tidak diubah karena masih benar dan metrik utama proyek berbasis entry, tetapi perlu dicatat sebagai keterbatasan kualitas.
+- Satu baris (q0068) berlabel `path` padahal hops 1 dan isinya fakta. Tipe tidak dipakai untuk pembagian bucket, jadi dibiarkan.
+- `opencode run` menambah sekitar 11 ribu token system prompt per panggilan. Batching 8 baris menekan overhead itu; total panggilan sekitar 40, bukan 258.
+
+**File yang diubah:**
+- `scripts/gold_go.py` (baru), `tests/test_gold_go.py` (baru)
+- `scripts/gold.py`
+- `gold/annotation_a.csv`, `gold/annotation_b.csv`
+- `gold/adjudication.csv`, `gold/decisions.csv`, `gold/queries.csv` (baru)
+- `docs/PROGRESS.md`
