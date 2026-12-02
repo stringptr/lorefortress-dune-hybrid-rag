@@ -81,3 +81,26 @@ Memperbarui `PROJECT_OVERVIEW.md` dan `TASK_SPLIT.md` agar sesuai kondisi projec
 - `docs/PROJECT_OVERVIEW.md`, `docs/TASK_SPLIT.md`, `README.md`
 - `scripts/config.py`, `scripts/parse.py`, `scripts/vector.py`, `scripts/cli.py`, `scripts/query.py`
 - `tests/test_chunk.py`, `.env.example`
+
+## 2026-12-02 - 07:24 - G1: kamus alias + edge ALIAS_OF
+
+**Commit:** 27dfeea
+
+**Deskripsi:**
+Menambahkan `gold/aliases.json` (53 alias utama Dune → entry kanonik), memuatnya ke `build_index`, dan membuat node `Entity` + edge `ALIAS_OF` saat `load`. Resolusi entity linking naik dari 59,2% ke 61,2%.
+
+**Catatan:**
+- `ALIAS_OF` sengaja manual (tidak masuk enum LLM) agar skema stabil dan tidak menambah halusinasi.
+- Alias yang normalisasinya bentrok dengan judul entry diabaikan (judul entry menang), sehingga 53 alias menghasilkan 33 kunci index baru.
+- Perlu `load --reset` lagi supaya node/edge alias masuk.
+
+**Hasil:**
+- Unit test: 18 lulus, 3 integration skip.
+- Semua canonical di `aliases.json` tervalidasi ada di korpus (test).
+- `load` mengembalikan field `aliases` di output.
+
+**Temuan:**
+- Banyak alias terkenal (Fremen, Sandworm, Bene Gesserit) sudah sama dengan judul entry, jadi menambah kunci index hanya sedikit; sisanya menambah edge `ALIAS_OF` yang berguna untuk traversal.
+
+**File yang diubah:**
+- `gold/aliases.json` (baru), `scripts/config.py`, `scripts/relations.py`, `scripts/graph.py`, `tests/test_relations.py`, `docs/PROJECT_OVERVIEW.md`
