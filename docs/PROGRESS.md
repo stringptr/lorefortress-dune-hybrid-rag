@@ -235,3 +235,30 @@ Menambahkan `hybridrag gold sheets` yang membuat `gold/annotation_a.csv` dan `go
 - `scripts/gold.py`, `scripts/cli.py`, `tests/test_gold.py`
 - `gold/annotation_a.csv`, `gold/annotation_b.csv`, `gold/ANNOTATION_GUIDE.md`
 - `README.md`
+
+## 2026-12-02 - 15:53 - Generator, evaluator, dan benchmark E3-E5
+
+**Commit:** a1db20f
+
+**Deskripsi:**
+Menambahkan `scripts/generate.py` (jawaban context-only + mode `closed-book`), `scripts/evaluate.py` (Recall@K, MRR, precision@K per hop dari `gold/queries.csv`, opsional EM/F1 dan LLM-judge), dan `scripts/bench.py` (E3 traversal, E4 breakdown per tahap, E5 pertumbuhan subset). `retrieve` kini mengembalikan `timings` per tahap dan `vector.chunks_for_entries` menjadi jembatan graph→chunk lewat payload `entry_id`.
+
+**Catatan:**
+- Konteks generator diambil dari chunk Qdrant milik entry hasil retrieval, bukan dari teks lokal, supaya metode graph/hybrid tetap memakai isi chunk yang sebenarnya.
+- `evaluate --judge` menolak jalan bila `RAGAS_JUDGE_MODEL` sama dengan `LLM_MODEL`.
+- `bench growth` destruktif (load+embed ulang per subset) sehingga butuh `--yes`; subset diurutkan sehingga 100% terakhir bila disertakan.
+- Hasil ditulis ke `results/*.jsonl`, `results/*.summary.json`, dan `results/bench_*.json`; direktori `results/` belum di-commit karena belum ada run live.
+
+**Hasil:**
+- Unit test: 64 lulus, 3 integration skip (baru: 7 test generate, 9 evaluate, 5 bench).
+- Smoke test offline: `evaluate` menolak tanpa `gold/queries.csv`; `generate` mengembalikan `I don't know from the given context.` dengan `error` koneksi Neo4j; `bench traverse` mencatat error koneksi alih-alih crash.
+
+**Temuan:**
+- `build_context` harus selalu menyertakan blok pertama walau melebihi budget, kalau tidak query dengan satu chunk panjang menghasilkan konteks kosong.
+- Retrieval hybrid dianggap gagal total bila Neo4j mati, meski vector sehat; itu disengaja agar metrik tidak mencampur dua mode.
+
+**File yang diubah:**
+- `scripts/generate.py`, `scripts/evaluate.py`, `scripts/bench.py` (baru)
+- `scripts/cli.py`, `scripts/retrieval.py`, `scripts/vector.py`
+- `tests/test_generate.py`, `tests/test_evaluate.py`, `tests/test_bench.py` (baru)
+- `README.md`, `docs/PROJECT_OVERVIEW.md`
