@@ -510,7 +510,7 @@ Menambahkan komponen `RelationMap` yang menggambar entri terpilih di tengah dan 
 
 ## 2026-12-02 - 21:30 - Tab jelajah entri
 
-**Commit:** belum di-commit (saran pesan: `feat(ui): add entry browser with category filter`)
+**Commit:** c9a41f2
 
 **Deskripsi:**
 Menambahkan tab "Jelajah" yang menampilkan daftar entri dari Neo4j tanpa perlu query, dengan filter judul dan kategori. Klik satu entri membuka panel detail yang sama seperti dari hasil pencarian. Backend menambah `GET /api/entries` (`q`, `category`, `limit`) dan `GET /api/categories` (nama plus jumlah entri).
