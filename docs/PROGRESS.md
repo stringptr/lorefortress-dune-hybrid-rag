@@ -486,7 +486,7 @@ Menambahkan endpoint `GET /api/entry/{entry_id}` yang membaca satu `Entry` dari 
 
 ## 2026-12-02 - 21:27 - Peta relasi radial di panel detail
 
-**Commit:** belum di-commit (saran pesan: `feat(ui): draw the entry neighbourhood as a radial map`)
+**Commit:** 34c5ad7
 
 **Deskripsi:**
 Menambahkan komponen `RelationMap` yang menggambar entri terpilih di tengah dan tetangganya pada elips, dengan garis dari pusat ke tiap node. Node `Entry` bisa diklik untuk berpindah, node `Entity` hanya label. Tidak ada dependensi baru dan tidak ada perubahan backend karena datanya sudah dikirim `/api/entry/{entry_id}`.
