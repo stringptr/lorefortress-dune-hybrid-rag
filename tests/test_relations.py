@@ -48,3 +48,22 @@ def test_alias_and_resolution_report():
     report = relations.resolution_report(entries, index)
     assert report["relation_candidates"] > 0
     assert report["resolution_rate"] > 0.9
+
+
+def test_manual_aliases_extend_index():
+    entries = ENTRIES + [_entry("paul-atreides", "Paul Atreides", [])]
+    index = relations.build_index(entries, aliases={"Muad'Dib": "paul-atreides", "Dune": "arrakis"})
+    assert index[relations.normalize("Muad'Dib")] == "paul-atreides"
+    assert index["dune"] == "arrakis"
+    assert relations.alias_index({"Muad'Dib": "paul-atreides"}) == {
+        relations.normalize("Muad'Dib"): "paul-atreides"
+    }
+
+
+def test_committed_aliases_point_to_real_entries():
+    from scripts.parse import load_entries
+
+    aliases = relations.load_aliases()
+    assert aliases, "gold/aliases.json should not be empty"
+    known = {e["entry_id"] for e in load_entries()}
+    assert set(aliases.values()) <= known

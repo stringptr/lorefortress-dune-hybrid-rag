@@ -62,7 +62,18 @@ def load_llm_edges(index: dict[str, str]) -> list[dict]:
 
 def load(limit: int | None = None, mode: str = "structured", reset: bool = False) -> dict:
     entries = load_entries(limit)
-    index = relations.build_index(entries)
+    aliases = relations.load_aliases()
+    index = relations.build_index(entries, aliases)
+    alias_rows = [
+        {
+            "entity_id": relations.normalize(alias),
+            "name": alias,
+            "canonical": canonical,
+            "eid": edge_id("ALIAS_OF", relations.normalize(alias), canonical),
+        }
+        for alias, canonical in aliases.items()
+        if relations.normalize(alias)
+    ]
     driver = GraphDatabase.driver(config.NEO4J_URI, auth=(config.NEO4J_USER, config.NEO4J_PASSWORD))
 
     entry_rows = [
@@ -234,6 +245,25 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
                     entity_rows,
                 )
 
+            if alias_rows:
+                _write(
+                    session,
+                    "UNWIND $rows AS row MERGE (n:Entity {entity_id: row.entity_id}) "
+                    "SET n.name = row.name, n.source = 'manual'",
+                    alias_rows,
+                )
+                _write(
+                    session,
+                    """
+                    UNWIND $rows AS row
+                    MATCH (a:Entity {entity_id: row.entity_id})
+                    MATCH (b:Entry {entry_id: row.canonical})
+                    MERGE (a)-[r:ALIAS_OF {edge_id: row.eid}]->(b)
+                    SET r.kind = 'manual'
+                    """,
+                    alias_rows,
+                )
+
             groups: dict[tuple[str, str, str], list[dict]] = {}
             for e in semantic:
                 src = ("Entry", e["source"]) if not e["source"].startswith("entity:") else ("Entity", e["source"][7:])
@@ -268,6 +298,7 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
         "mentions": len(mention_rows),
         "related": len(related_rows),
         "semantic_edges": len(semantic),
+        "aliases": len(alias_rows),
         "mode": mode,
         "resolution": relations.resolution_report(entries, index),
     }

@@ -12,6 +12,8 @@ DATA = ROOT / "data"
 RAW = DATA / "raw"
 PARSED = DATA / "parsed"
 LLM_CACHE = DATA / "llm"
+GOLD = ROOT / "gold"
+RESULTS = ROOT / "results"
 
 SITE = "https://www.lorefortress.com"
 USER_AGENT = "lostmediawiki-research/0.1 (local course project)"

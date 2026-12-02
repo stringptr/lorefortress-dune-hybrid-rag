@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 import re
+
+from . import config
 
 # direction "out": (entry)-[label]->(resolved target); "in": (target)-[label]->(entry)
 CARD_RELATIONS: dict[str, tuple[str, str]] = {
@@ -48,8 +51,22 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def build_index(entries: list[dict]) -> dict[str, str]:
-    """Map normalized titles, slugs, and aliases to entry_id."""
+def load_aliases(path=None) -> dict[str, str]:
+    """Raw alias -> canonical entry_id, from gold/aliases.json (empty if missing)."""
+    path = config.GOLD / "aliases.json" if path is None else path
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def alias_index(aliases: dict[str, str]) -> dict[str, str]:
+    return {normalize(alias): canonical for alias, canonical in aliases.items()}
+
+
+def build_index(entries: list[dict], aliases: dict[str, str] | None = None) -> dict[str, str]:
+    """Map normalized titles, slugs, card aliases, and manual aliases to entry_id."""
+    if aliases is None:
+        aliases = load_aliases()
     index: dict[str, str] = {}
     for entry in entries:
         keys = [entry["title"], entry["entry_id"].replace("-", " ")]
@@ -60,6 +77,9 @@ def build_index(entries: list[dict]) -> dict[str, str]:
             norm = normalize(key)
             if norm and norm not in index:
                 index[norm] = entry["entry_id"]
+    for norm, canonical in alias_index(aliases).items():
+        if norm and norm not in index:
+            index[norm] = canonical
     return index
 
 

@@ -158,6 +158,7 @@ Chunk tidak disimpan sebagai node Neo4j. Chunk hidup di Qdrant dengan payload `e
 | `CITES` | Entry→Source | JSON-LD citation | Abulurd → Dune (appendix) |
 | `MENTIONS` | Entry→Entry | prose links | Abulurd → Vorian Atreides |
 | `RELATED_TO` | Entry→Entry | followed-from / mentioned-in | `kind` = followed_from / mentioned_in |
+| `ALIAS_OF` | Entity→Entry | `gold/aliases.json` (manual) | Muad'Dib → Paul Atreides |
 | `HAS_FATHER`, `HAS_MOTHER`, `HAS_GRANDFATHER`, `HAS_GRANDMOTHER`, `HAS_MENTOR` | Entry→Entry | kartu | Abulurd → Quentin Butler |
 | `MEMBER_OF_HOUSE` | Entry→Entry | kartu (House/allegiance) | Abulurd → House Harkonnen |
 | `HAS_ENEMY` | Entry→Entry | kartu | House Atreides → House Harkonnen |
@@ -165,12 +166,13 @@ Chunk tidak disimpan sebagai node Neo4j. Chunk hidup di Qdrant dengan payload `e
 | `RULED`, `FOUNDED`, `LED`, `HAS_SPECIES` | Entry→Entry | kartu | Paul → House Atreides |
 | `ALLY_OF`, `CHILD_OF`, `SIBLING_OF`, `KILLED_BY`, `PARTICIPATED_IN`, `OCCURRED_AT` | Entry/Entity | LLM | Paul → Battle of Arrakeen |
 
-Total 19 tipe relasi semantik + 6 relasi struktural. Batas "10–15" pada rancangan awal tidak dipertahankan karena kartu fakta sudah terstruktur dan tipe tambahan dibutuhkan untuk evaluasi multi-hop.
+Total 19 tipe relasi semantik + 7 relasi struktural (termasuk `ALIAS_OF` manual). Batas "10–15" pada rancangan awal tidak dipertahankan karena kartu fakta sudah terstruktur dan tipe tambahan dibutuhkan untuk evaluasi multi-hop.
 
 **Provenance dan index:**
 
 - Edge kartu menyimpan `kind='card'`, `key`, `value`.
 - Edge LLM menyimpan `source='llm'`, `confidence`, `evidence` (verbatim), `section`, `model`; nama yang tidak cocok menjadi node `Entity`.
+- Edge `ALIAS_OF` menyimpan `kind='manual'` dan entity alias (`Entity.source='manual'`), dibangun dari `gold/aliases.json` saat `load`.
 - Constraint unik: `Entry.entry_id`, `Fact.fact_id`, `Category.name`, `Author.name`, `Source.name`, `Entity.entity_id`; index `Fact.key`.
 - Qdrant: HNSW cosine, dimensi mengikuti model; query graph→vector memakai filter payload `entry_id`.
 
@@ -239,7 +241,7 @@ Rencana 12 minggu dipadatkan menjadi **1 minggu** untuk tiga anggota; rincian pe
 | Cleaning, parsing, chunking, embedding, vector baseline | selesai (`scrape`, `parse`, `embed`, `ask`) |
 | Skema graph, load Neo4j, kartu fakta | selesai (`load`) |
 | Ekstraksi relasi LLM + cache + validasi | selesai (`enrich`); kualitas belum diukur (E6) |
-| Entity resolution alias | sebagian (exact title + "Other names"); kamus alias manual belum |
+| Entity resolution alias | sebagian (exact title + kartu "Other names" + kamus `gold/aliases.json` + edge `ALIAS_OF`); fuzzy matching & verifikasi LLM belum |
 | Graph & Hybrid retriever | belum |
 | Generator + closed-book | belum |
 | Gold dataset + evaluasi (Recall/MRR/RAGAS/latensi) | belum |
