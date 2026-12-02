@@ -12,7 +12,7 @@ def _print(payload: dict | list) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="lostmediawiki", description="Dune lore graph + vector pipeline")
+    parser = argparse.ArgumentParser(prog="hybridrag", description="Dune lore graph + vector pipeline")
     sub = parser.add_subparsers(dest="command", required=True)
 
     for name, help_text in (
@@ -29,6 +29,8 @@ def main(argv: list[str] | None = None) -> None:
 
     embed_p = sub.choices["embed"]
     embed_p.add_argument("--recreate", action="store_true", help="drop and rebuild the Qdrant collection")
+    embed_p.add_argument("--chunk-target", type=int, default=None, help="chunk size in characters")
+    embed_p.add_argument("--chunk-overlap", type=int, default=None, help="overlap between chunks in characters")
 
     enrich_p = sub.choices["enrich"]
     enrich_p.add_argument("--force", action="store_true", help="ignore the per-page cache")
@@ -41,6 +43,8 @@ def main(argv: list[str] | None = None) -> None:
     ask_p = sub.add_parser("ask", help="semantic search over the vector store")
     ask_p.add_argument("text")
     ask_p.add_argument("--top-k", type=int, default=5)
+    ask_p.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None,
+                       help="cross-encoder rerank; defaults to RERANK_ENABLED in .env")
 
     sub.add_parser("stats", help="print corpus, graph, and vector counts")
     sub.add_parser("verify", help="run the canned end-to-end checks")
@@ -54,11 +58,18 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "load":
         _print(graph.load(limit=args.limit, mode=args.relations, reset=args.reset))
     elif args.command == "embed":
-        _print(vector.embed(limit=args.limit, recreate=args.recreate))
+        _print(
+            vector.embed(
+                limit=args.limit,
+                recreate=args.recreate,
+                chunk_target=args.chunk_target,
+                chunk_overlap=args.chunk_overlap,
+            )
+        )
     elif args.command == "enrich":
         _print(llm.enrich(limit=args.limit, force=args.force))
     elif args.command == "ask":
-        _print(ask(args.text, top_k=args.top_k))
+        _print(ask(args.text, top_k=args.top_k, rerank=args.rerank))
     elif args.command == "stats":
         _print(stats.stats())
     elif args.command == "verify":

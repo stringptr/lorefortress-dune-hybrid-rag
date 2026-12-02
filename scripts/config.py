@@ -25,6 +25,13 @@ QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "dune_chunks")
 
 EMBED_MODEL = os.getenv("EMBED_MODEL", "BAAI/bge-small-en-v1.5")
 
+CHUNK_TARGET = int(os.getenv("CHUNK_TARGET", "700"))
+CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "0"))
+
+RERANK_ENABLED = os.getenv("RERANK_ENABLED", "false").lower() in {"1", "true", "yes", "on"}
+RERANK_MODEL = os.getenv("RERANK_MODEL", "BAAI/bge-reranker-base")
+
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "ollama")
 LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:7b-instruct")
+RAGAS_JUDGE_MODEL = os.getenv("RAGAS_JUDGE_MODEL", "qwen3:8b")

@@ -221,28 +221,35 @@ def parse_all(limit: int | None = None) -> dict:
 def load_entries(limit: int | None = None) -> list[dict]:
     path = config.PARSED / "entries.jsonl"
     if not path.exists():
-        raise SystemExit("no parsed entries; run `lostmediawiki parse` first")
+        raise SystemExit("no parsed entries; run `hybridrag parse` first")
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     return rows[:limit] if limit else rows
 
 
-def chunk_text(text: str, target: int = 1000) -> list[str]:
+def chunk_text(text: str, target: int = 1000, overlap: int = 0) -> list[str]:
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
     chunks: list[str] = []
     current = ""
+    pending = False
+
+    def flush() -> None:
+        nonlocal current, pending
+        if pending and current.strip():
+            chunks.append(current.strip())
+        current = current[-overlap:] if overlap > 0 else ""
+        pending = False
+
     for para in paragraphs:
         if len(para) > target * 1.5:
-            sentences = re.split(r"(?<=[.!?])\s+", para)
-            for sentence in sentences:
-                if len(current) + len(sentence) + 1 > target and current:
-                    chunks.append(current.strip())
-                    current = ""
+            for sentence in re.split(r"(?<=[.!?])\s+", para):
+                if len(current) + len(sentence) + 1 > target and pending:
+                    flush()
                 current = f"{current} {sentence}".strip()
+                pending = True
             continue
-        if len(current) + len(para) + 2 > target and current:
-            chunks.append(current.strip())
-            current = ""
+        if len(current) + len(para) + 2 > target and pending:
+            flush()
         current = f"{current}\n\n{para}".strip()
-    if current:
-        chunks.append(current.strip())
+        pending = True
+    flush()
     return [c for c in chunks if c]

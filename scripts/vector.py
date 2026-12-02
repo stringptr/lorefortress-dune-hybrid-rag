@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 
 from fastembed import TextEmbedding
+from fastembed.rerank.cross_encoder import TextCrossEncoder
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
@@ -10,7 +11,14 @@ from . import config
 from .parse import chunk_text, load_entries
 
 
-def build_chunks(entry: dict) -> list[dict]:
+def build_chunks(
+    entry: dict,
+    target: int | None = None,
+    overlap: int | None = None,
+) -> list[dict]:
+    target = config.CHUNK_TARGET if target is None else target
+    overlap = config.CHUNK_OVERLAP if overlap is None else overlap
+
     segments: list[tuple[str, str]] = []
     if entry.get("lead"):
         segments.append(("lead", entry["lead"]))
@@ -22,7 +30,7 @@ def build_chunks(entry: dict) -> list[dict]:
 
     chunks: list[dict] = []
     for section, text in segments:
-        for piece in chunk_text(text, target=700):
+        for piece in chunk_text(text, target=target, overlap=overlap):
             chunks.append(
                 {
                     "entry_id": entry["entry_id"],
@@ -53,11 +61,16 @@ def ensure_collection(client, name: str, dim: int, recreate: bool) -> None:
     )
 
 
-def embed(limit: int | None = None, recreate: bool = False) -> dict:
+def embed(
+    limit: int | None = None,
+    recreate: bool = False,
+    chunk_target: int | None = None,
+    chunk_overlap: int | None = None,
+) -> dict:
     entries = load_entries(limit)
     chunks: list[dict] = []
     for entry in entries:
-        for index, chunk in enumerate(build_chunks(entry)):
+        for index, chunk in enumerate(build_chunks(entry, chunk_target, chunk_overlap)):
             chunk["chunk_id"] = f"{entry['entry_id']}:{index}"
             chunks.append(chunk)
 
@@ -88,21 +101,38 @@ def embed(limit: int | None = None, recreate: bool = False) -> dict:
         "collection": config.QDRANT_COLLECTION,
         "dim": dim,
         "model": config.EMBED_MODEL,
+        "chunk_target": chunk_target if chunk_target is not None else config.CHUNK_TARGET,
+        "chunk_overlap": chunk_overlap if chunk_overlap is not None else config.CHUNK_OVERLAP,
     }
 
 
-def search(text: str, top_k: int = 5) -> list[dict]:
+def search(text: str, top_k: int = 5, rerank: bool | None = None) -> list[dict]:
+    use_rerank = config.RERANK_ENABLED if rerank is None else rerank
     client = QdrantClient(url=config.QDRANT_URL)
     model = TextEmbedding(model_name=config.EMBED_MODEL)
     vector = next(iter(model.embed([text]))).tolist()
-    hits = client.query_points(config.QDRANT_COLLECTION, query=vector, limit=top_k).points
-    return [
+
+    candidates = max(top_k * 4, 20) if use_rerank else top_k
+    hits = client.query_points(config.QDRANT_COLLECTION, query=vector, limit=candidates).points
+    rows = [
         {
             "score": round(hit.score, 4),
             "entry_id": hit.payload["entry_id"],
             "title": hit.payload["title"],
             "section": hit.payload["section"],
-            "text": hit.payload["text"][:240],
+            "text": hit.payload["text"],
         }
         for hit in hits
     ]
+
+    if use_rerank and rows:
+        encoder = TextCrossEncoder(model_name=config.RERANK_MODEL)
+        scores = list(encoder.rerank(text, [row["text"] for row in rows]))
+        for row, score in zip(rows, scores):
+            row["rerank_score"] = round(float(score), 4)
+        rows.sort(key=lambda row: -row["rerank_score"])
+        rows = rows[:top_k]
+
+    for row in rows:
+        row["text"] = row["text"][:240]
+    return rows

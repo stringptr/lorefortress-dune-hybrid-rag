@@ -36,9 +36,9 @@ CARD_CHECKS = [
 ]
 
 
-def ask(text: str, top_k: int = 5) -> list[dict]:
+def ask(text: str, top_k: int = 5, rerank: bool | None = None) -> list[dict]:
     """Semantic retrieval only; no answer generation (out of scope for v1)."""
-    return search(text, top_k=top_k)
+    return search(text, top_k=top_k, rerank=rerank)
 
 
 def verify() -> dict:
