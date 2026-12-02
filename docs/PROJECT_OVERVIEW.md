@@ -188,9 +188,9 @@ Total 19 tipe relasi semantik + 7 relasi struktural (termasuk `ALIAS_OF` manual)
 
 ### Persiapan Gold Dataset
 
-- **Query set:** 150–200 pertanyaan: ±60 single-hop, ±60 2-hop, ±40 3-hop+ (tambahan: ±20 pertanyaan agregasi/daftar).
-- Tiap pertanyaan memiliki: gold answer, gold chunk/halaman pendukung, jumlah hop.
-- Buat dengan LLM sebagai draf, lalu **verifikasi manual** (minimal 2 anotator pada subset 30% untuk menghitung Cohen's kappa).
+- **Query set:** 100 pertanyaan (keputusan anggaran komputasi, deviasi dari 150–200): 33 single-hop, 33 2-hop, 22 3-hop+, 12 agregasi/daftar. Draf LLM dialokasikan 36/36/24/13 kandidat (buffer ±10%) lalu dipangkas saat anotasi/adjudikasi.
+- Tiap pertanyaan memiliki: gold answer, gold halaman pendukung, jumlah hop, dan tipe (`fact`/`path`/`list`/`aggregation`).
+- Anotasi: 2 LLM anotator independen + 1 LLM adjudicator hanya untuk baris tidak setuju; artefak CSV di `gold/`. Cohen's kappa dilaporkan dari A vs B.
 - **Gold ekstraksi:** anotasi manual 50–100 halaman/chunk (entitas dan relasi) untuk menghitung precision/recall.
 
 ### Tabel Eksperimen

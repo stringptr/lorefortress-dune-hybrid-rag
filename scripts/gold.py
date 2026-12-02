@@ -27,7 +27,13 @@ ADJUDICATION_FIELDS = [
 DECISION_FIELDS = ["qid", "verdict", "question", "hops", "type", "gold_answer", "gold_entry_ids", "reason"]
 QUERY_FIELDS = ["qid", "question", "hops", "type", "gold_answer", "gold_entry_ids", "source"]
 
-HOP_CAPS = {1: 60, 2: 60, 3: 40}
+# Draft allocation per bucket (1-hop, 2-hop, 3-hop, list/aggregation), ~10% over target.
+DEFAULT_PLAN = (36, 36, 24, 13)
+# Final query-set target after annotation/adjudication drops.
+TARGET_MIX = {1: 33, 2: 33, 3: 22, "list": 12}
+TARGET_TOLERANCE = 3
+MAX_PER_ENTRY = 4
+LIST_TYPES = {"list", "aggregation"}
 
 
 def _csv_path(name: str) -> Path:
@@ -118,35 +124,72 @@ def _adjacency(entries: list[dict]) -> dict[str, list[dict]]:
     return adj
 
 
-def draft(limit: int | None = None, polish: bool = False) -> dict:
+def draft(
+    limit: int | None = None,
+    polish: bool = True,
+    plan: tuple[int, int, int, int] | None = None,
+) -> dict:
     entries = load_entries()
     titles = {e["entry_id"]: e["title"] for e in entries}
     adj = _adjacency(entries)
-    return _draft_impl(entries, titles, adj, limit, polish)
+    return _draft_impl(entries, titles, adj, limit, polish, plan or DEFAULT_PLAN)
 
 
-def _draft_impl(entries, titles, adj, limit, polish):
+def parse_plan(text: str) -> tuple[int, int, int, int]:
+    try:
+        values = tuple(int(part) for part in text.split(","))
+    except ValueError as exc:
+        raise SystemExit("--plan must be four comma-separated integers, e.g. 36,36,24,13") from exc
+    if len(values) != 4 or any(v < 0 for v in values):
+        raise SystemExit("--plan must be four non-negative integers, e.g. 36,36,24,13")
+    return values  # type: ignore[return-value]
+
+
+def _seed_order(entries: list[dict], adj: dict[str, list[dict]]) -> list[str]:
+    """Round-robin across categories so no single entry dominates the draft."""
+    buckets: dict[str, list[str]] = {}
+    for entry in entries:
+        if entry["entry_id"] not in adj:
+            continue
+        category = (entry.get("categories") or ["Uncategorized"])[0]
+        buckets.setdefault(category, []).append(entry["entry_id"])
+    order: list[str] = []
+    queues = [sorted(ids) for _, ids in sorted(buckets.items())]
+    while any(queues):
+        for queue in queues:
+            if queue:
+                order.append(queue.pop(0))
+    return order
+
+
+def _draft_impl(entries, titles, adj, limit, polish, plan):
     """Build candidates with full node paths (start + edge targets)."""
     candidates: list[dict] = []
     seen: set[tuple] = set()
-    for hops, cap in HOP_CAPS.items():
+    seen_questions: set[str] = set()
+    seeds = _seed_order(entries, adj)
+
+    for hops, cap in zip((1, 2, 3), plan[:3]):
         count = 0
-        for start in sorted(adj):
+        for start in seeds:
             if count >= cap:
                 break
-            for path in _chains(adj, hops, cap) if False else _paths_from(adj, start, hops, cap):
+            room = min(MAX_PER_ENTRY, cap - count)
+            for path in _paths_from(adj, start, hops, room):
                 node_ids = [start] + [edge["target"] for edge in path]
                 signature = (hops, tuple(node_ids))
-                if signature in seen:
+                question = _template_question(titles, node_ids, path, hops)
+                key = relations.normalize(question)
+                if signature in seen or key in seen_questions:
                     continue
                 seen.add(signature)
+                seen_questions.add(key)
                 evidence = " | ".join(
                     f"{titles.get(node_ids[i], node_ids[i])} -[{edge['label']}"
                     + (f":{edge['key']}" if edge["key"] else "")
                     + f"]-> {titles.get(edge['target'], edge['target'])}"
                     for i, edge in enumerate(path)
                 )
-                question = _template_question(titles, node_ids, path, hops)
                 candidates.append(
                     {
                         "hops": hops,
@@ -159,14 +202,26 @@ def _draft_impl(entries, titles, adj, limit, polish):
                 count += 1
                 if count >= cap:
                     break
+
+    for row in _fanout_candidates(adj, titles, plan[3]):
+        key = relations.normalize(row["question"])
+        if key in seen_questions:
+            continue
+        seen_questions.add(key)
+        candidates.append(row)
+
     if polish:
         _polish(candidates, entries)
     if limit:
         candidates = candidates[:limit]
     rows = [{"qid": f"q{i + 1:04d}", **c} for i, c in enumerate(candidates)]
     path = write_csv("candidates.csv", rows, CANDIDATE_FIELDS)
-    hops = Counter(str(r["hops"]) for r in rows)
-    return {"candidates": len(rows), "by_hops": dict(hops), "output": str(path)}
+    return {
+        "candidates": len(rows),
+        "by_hops": dict(Counter(str(r["hops"]) for r in rows)),
+        "by_type": dict(Counter(r["type"] for r in rows)),
+        "output": str(path),
+    }
 
 
 def _paths_from(adj, start, depth, cap):
@@ -182,6 +237,64 @@ def _paths_from(adj, start, depth, cap):
                 continue
             stack.append((edge["target"], path + [edge]))
     return found
+
+
+def _fanout_candidates(adj, titles, cap):
+    """List/aggregation questions from hubs with several inbound edges."""
+    inbound: dict[str, list[tuple[str, str]]] = {}
+    for source, edges in adj.items():
+        for edge in edges:
+            inbound.setdefault(edge["target"], []).append((source, edge["label"]))
+    rows: list[dict] = []
+    for hub, pairs in sorted(inbound.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        by_label: dict[str, list[str]] = {}
+        for source, label in pairs:
+            by_label.setdefault(label, []).append(source)
+        for label, subjects in sorted(by_label.items()):
+            subjects = sorted(set(subjects))
+            if len(subjects) < 2:
+                continue
+            phrase = _fanout_phrase(label)
+            hub_title = titles.get(hub, hub)
+            evidence = f"{hub_title} <-[{label}]- " + ", ".join(
+                titles.get(s, s) for s in subjects
+            )
+            for kind in ("list", "aggregation"):
+                if len(rows) >= cap:
+                    return rows
+                if kind == "list" and len(subjects) < 3:
+                    continue
+                if label == "MENTIONS":
+                    question = (
+                        f"List the entries that mention {hub_title}."
+                        if kind == "list"
+                        else f"How many entries mention {hub_title}?"
+                    )
+                else:
+                    question = (
+                        f"List the entries recorded as {phrase} {hub_title}."
+                        if kind == "list"
+                        else f"How many entries are recorded as {phrase} {hub_title}?"
+                    )
+                rows.append(
+                    {
+                        "hops": 1,
+                        "type": kind,
+                        "question": question,
+                        "seed_entry_ids": LIST_SEP.join([hub, *subjects]),
+                        "seed_evidence": evidence,
+                    }
+                )
+    return rows
+
+
+def _fanout_phrase(label: str) -> str:
+    return {
+        "MEMBER_OF_HOUSE": "members of",
+        "RULED": "rulers of",
+        "LOCATED_IN": "located in",
+        "MENTIONS": "that mention",
+    }.get(label, f"linked by {label} to")
 
 
 def _template_question(titles, node_ids, path, hops):
@@ -221,7 +334,7 @@ Return JSON only:
 {"verdict": "keep"|"fix"|"drop",
  "question": str,
  "hops": 1|2|3,
- "type": "fact"|"list"|"path",
+ "type": "fact"|"list"|"path"|"aggregation",
  "gold_answer": str,
  "gold_entry_ids": [str],
  "confidence": 0.0-1.0,
@@ -486,7 +599,26 @@ def finalize() -> dict:
     path = write_csv("queries.csv", final, QUERY_FIELDS)
     hops = Counter(str(r["hops"]) for r in final)
     return {"queries": len(final), "by_hops": dict(hops), "output": str(path),
-            "validation": validate()}
+            "validation": validate(), "mix": mix_report(final)}
+
+
+def mix_report(rows: list[dict]) -> dict:
+    """Compare the final buckets against the locked 33/33/22/12 target."""
+    counts = {1: 0, 2: 0, 3: 0, "list": 0}
+    for row in rows:
+        if row.get("type") in LIST_TYPES:
+            counts["list"] += 1
+        else:
+            try:
+                hops = int(row.get("hops", 0))
+            except (TypeError, ValueError):
+                continue
+            if hops in counts:
+                counts[hops] += 1
+    within = all(abs(counts[key] - target) <= TARGET_TOLERANCE
+                 for key, target in TARGET_MIX.items())
+    return {"counts": counts, "target": TARGET_MIX, "total": len(rows),
+            "total_ok": len(rows) == sum(TARGET_MIX.values()), "within_tolerance": within}
 
 
 def validate() -> dict:

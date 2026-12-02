@@ -30,7 +30,7 @@
 | Komponen | Rencana awal | Versi 1 minggu |
 |---|---|---|
 | Korpus | Seluruh scrape | **Subset 150–300 halaman** (kanon novel 1–2, atau halaman tokoh/House/planet utama) |
-| Query set | 150–200 | **60–80** (±25 single-hop, ±25 2-hop, ±15 3-hop+) |
+| Query set | 150–200 | **100** (33 single-hop, 33 2-hop, 22 3-hop+, 12 agregasi/daftar; deviasi karena anggaran komputasi) |
 | Gold ekstraksi | 50–100 chunk | **25–30 chunk** |
 | Anotator ganda & Cohen's kappa | 30% subset | Opsional, 15–20 pertanyaan saja |
 | E5 pertumbuhan | 10/25/50/100% | **3 titik: 25/50/100% dari subset** |

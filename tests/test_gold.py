@@ -71,7 +71,9 @@ def test_draft_impl_writes_candidates(tmp_path, monkeypatch):
          "followed_from": [], "mentioned_in": []},
     ]
     adj = gold._adjacency(entries)
-    result = gold._draft_impl(entries, {"a": "A", "house-h": "House H"}, adj, None, False)
+    result = gold._draft_impl(
+        entries, {"a": "A", "house-h": "House H"}, adj, None, False, gold.DEFAULT_PLAN
+    )
     rows = gold.read_csv("candidates.csv")
     assert result["candidates"] >= 1
     assert rows[0]["qid"] == "q0001"
@@ -116,4 +118,40 @@ def test_merge_and_finalize_take_agreed_rows(tmp_path, monkeypatch):
     queries = gold.read_csv("queries.csv")
     assert result["queries"] == 1
     assert queries[0]["qid"] == "q0001" and queries[0]["source"] == "agreed"
+
+
+def test_parse_plan_accepts_four_buckets():
+    assert gold.parse_plan("36,36,24,13") == (36, 36, 24, 13)
+
+
+def test_seed_order_round_robins_categories():
+    entries = [
+        {"entry_id": "a", "categories": ["Characters"]},
+        {"entry_id": "b", "categories": ["Characters"]},
+        {"entry_id": "c", "categories": ["Planets"]},
+    ]
+    adj = {"a": [], "b": [], "c": []}
+    assert gold._seed_order(entries, adj) == ["a", "c", "b"]
+
+
+def test_fanout_candidates_make_list_and_aggregation():
+    adj = {
+        "paul": [{"label": "MEMBER_OF_HOUSE", "target": "atreides"}],
+        "leto": [{"label": "MEMBER_OF_HOUSE", "target": "atreides"}],
+        "jessica": [{"label": "MEMBER_OF_HOUSE", "target": "atreides"}],
+    }
+    titles = {"atreides": "House Atreides", "paul": "Paul", "leto": "Leto", "jessica": "Jessica"}
+    rows = gold._fanout_candidates(adj, titles, 10)
+    kinds = {row["type"] for row in rows}
+    assert kinds == {"list", "aggregation"}
+    assert all("atreides" in row["seed_entry_ids"].split(";") for row in rows)
+
+
+def test_mix_report_flags_off_target_buckets():
+    rows = [{"hops": "1", "type": "fact"}] * 33 + [{"hops": "2", "type": "path"}] * 33
+    rows += [{"hops": "3", "type": "path"}] * 22 + [{"hops": "1", "type": "list"}] * 12
+    report = gold.mix_report(rows)
+    assert report["total_ok"] is True and report["within_tolerance"] is True
+    assert report["counts"]["list"] == 12
+    assert gold.mix_report(rows[:10])["total_ok"] is False
 

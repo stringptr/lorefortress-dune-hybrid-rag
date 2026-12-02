@@ -54,7 +54,10 @@ def main(argv: list[str] | None = None) -> None:
 
     draft_p = gold_sub.add_parser("draft", help="generate candidate questions from graph chains")
     draft_p.add_argument("--limit", type=int, default=None)
-    draft_p.add_argument("--polish", action="store_true", help="rewrite drafts with the LLM")
+    draft_p.add_argument("--plan", type=str, default="36,36,24,13",
+                         help="candidate allocation per bucket: 1-hop,2-hop,3-hop,list/aggregation")
+    draft_p.add_argument("--polish", action=argparse.BooleanOptionalAction, default=True,
+                         help="rewrite drafts with the LLM (default on)")
 
     annotate_p = gold_sub.add_parser("annotate", help="annotate candidates with one LLM")
     annotate_p.add_argument("--annotator", choices=["a", "b"], required=True)
@@ -100,7 +103,7 @@ def main(argv: list[str] | None = None) -> None:
 
 def _run_gold(args) -> dict:
     if args.gold_command == "draft":
-        return gold.draft(limit=args.limit, polish=args.polish)
+        return gold.draft(limit=args.limit, polish=args.polish, plan=gold.parse_plan(args.plan))
     if args.gold_command == "annotate":
         return gold.annotate(args.annotator, limit=args.limit)
     if args.gold_command == "merge":
