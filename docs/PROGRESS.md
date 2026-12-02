@@ -323,3 +323,24 @@ Mengisi 109 kandidat gold query set dengan dua anotator LLM dari keluarga berbed
 - `gold/annotation_a.csv`, `gold/annotation_b.csv`
 - `gold/adjudication.csv`, `gold/decisions.csv`, `gold/queries.csv` (baru)
 - `docs/PROGRESS.md`
+
+## 2026-12-02 - 16:20 - Perbaiki jawaban kosong akibat thinking qwen3
+
+**Commit:** f06817a
+
+**Deskripsi:**
+Run `evaluate --method hybrid --generate --judge` pertama menghasilkan 85/94 jawaban kosong. Diagnosis: qwen3 menjalankan mode thinking sehingga budget 200 token habis di dalam blok `<think>` yang tidak tertutup. Perbaikan di `generate.py`: tambahkan soft switch `/no_think`, buang blok think tertutup maupun tidak tertutup, naikkan max_tokens ke 300, dan retry sekali saat output kosong. Di `evaluate.py`: EM/F1 membuang sitasi "(Judul)" di ujung jawaban, dan prompt judge diperjelas bahwa gold bisa berupa frasa singkat sementara prediksi berupa kalimat penuh.
+
+**Catatan:**
+- `results/hybrid.jsonl` yang ada adalah run lama sebelum fix dan akan di-regenerate sepenuhnya.
+- Judge RAGAS/qwen3:8b aman karena Ollama menonaktifkan thinking pada mode JSON terstruktur.
+
+**Hasil:**
+- Unit test: 75 lulus, 3 integration skip (5 test baru).
+
+**Temuan:**
+- Median panjang gold_answer hanya 14 karakter (83/94 <= 60), jadi EM/F1 bermakna begitu jawaban generator benar.
+- 9 baris yang sempat ter-judge menunjukkan pola: jawaban terpotong ("The hom") dinilai incorrect dengan benar.
+
+**File yang diubah:**
+- `scripts/generate.py`, `scripts/evaluate.py`, `tests/test_generate.py`, `tests/test_evaluate.py`
