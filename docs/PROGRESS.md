@@ -129,3 +129,30 @@ Menambah `scripts/gold.py` dan subcommand `gold` untuk membangun gold query set 
 
 **File yang diubah:**
 - `scripts/gold.py`, `scripts/config.py`, `scripts/cli.py`, `tests/test_gold.py`, `.env.example`, `README.md`, `gold/candidates.csv`
+
+## 2026-12-02 - 10:49 - Query set 100: draf berstratifikasi dan anotasi agregasi
+
+**Commit:** dfadbec
+
+**Deskripsi:**
+Menyesuaikan generator kandidat gold agar menghasilkan 100 pertanyaan final (33 single-hop, 33 2-hop, 22 3-hop+, 12 agregasi/daftar) sesuai keputusan anggaran komputasi. Draft kini memakai alokasi plan 36/36/24/13, seed round-robin antar kategori dengan cap 4 per entry, dedup pertanyaan, serta generator agregasi/daftar dari hub relasi.
+
+**Catatan:**
+- Target final dikunci di `TARGET_MIX` dengan toleransi ±3 per bucket; `gold finalize` kini melaporkan `mix`.
+- Polish LLM aktif secara default; `--no-polish` dipakai untuk verifikasi offline di sandbox.
+- `candidates.csv` yang di-commit dihasilkan tanpa polish karena Ollama tidak tersedia di sandbox; jalankan `gold draft` di mesin anggota untuk versi natural.
+- Angka 100 menyimpang dari 150–200 di slide; alasan (komputasi) dicatat di kedua dokumen.
+
+**Hasil:**
+- 109 kandidat: 49 single-hop (36 fact + 13 list/aggregation), 36 2-hop, 24 3-hop; tipe: 36 fact, 60 path, 6 list, 7 aggregation.
+- Seed lebih seimbang: 345 entry berbeda, maksimum 39 baris per entry (sebelumnya 90).
+- Unit test: 33 lulus, 3 integration skip.
+
+**Temuan:**
+- Cap per entry hanya berlaku untuk bucket path; hub agregasi wajar mendominasi karena pertanyaannya memang tentang hub.
+- Pertanyaan `MENTIONS` perlu kalimat khusus agar tidak berbunyi "recorded as that mention"; sudah ditangani.
+
+**File yang diubah:**
+- `scripts/gold.py`, `scripts/cli.py`, `tests/test_gold.py`
+- `gold/candidates.csv`
+- `docs/PROJECT_OVERVIEW.md`, `docs/TASK_SPLIT.md`
