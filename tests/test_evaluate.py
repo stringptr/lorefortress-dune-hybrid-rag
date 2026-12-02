@@ -9,6 +9,12 @@ def test_normalize_answer_drops_articles_and_punctuation():
     assert evaluate.normalize_answer("The Spice, of Arrakis!") == "spice of arrakis"
 
 
+def test_strip_citation_keeps_inner_parentheses():
+    assert evaluate.strip_citation("Quentin Butler (Abulurd Harkonnen)") == "Quentin Butler"
+    assert evaluate.strip_citation("Yes (for addicts), water kills") == "Yes (for addicts), water kills"
+    assert evaluate.strip_citation("") == ""
+
+
 def test_exact_match_and_token_f1():
     assert evaluate.exact_match("The Spice", "spice") == 1.0
     assert evaluate.exact_match("Arrakis", "Caladan") == 0.0

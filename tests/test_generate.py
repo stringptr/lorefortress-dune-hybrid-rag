@@ -54,6 +54,36 @@ def test_generate_rag_cites_entries_in_order():
     assert "Desert planet." in prompt and "Who is Paul?" in prompt
 
 
+def test_generate_strips_think_block():
+    client = StubClient("<think>long reasoning</think>\n\nSpice is on Arrakis (Arrakis).")
+    result = generate.generate("Where is spice?", chunks=CHUNKS[:1], mode="rag", client=client)
+    assert result["answer"] == "Spice is on Arrakis (Arrakis)."
+
+
+def test_generate_retries_when_thinking_ate_the_budget():
+    class ThinkClient:
+        def __init__(self):
+            self.calls = 0
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+        def _create(self, **kwargs):
+            self.calls += 1
+            content = "<think>unfinished reasoning" if self.calls == 1 else "Quentin Butler"
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
+
+    client = ThinkClient()
+    result = generate.generate("Who is the father?", chunks=CHUNKS[:1], mode="rag", client=client)
+    assert result["answer"] == "Quentin Butler"
+    assert client.calls == 2
+
+
+def test_generate_appends_no_think_switch():
+    client = StubClient("ok")
+    generate.generate("q", chunks=CHUNKS[:1], mode="rag", client=client)
+    system = client.calls[0]["messages"][0]["content"]
+    assert system.endswith("/no_think")
+
+
 def test_answer_merges_retrieval_and_llm_timings(monkeypatch):
     monkeypatch.setattr(generate, "chunks_for_entries", lambda ids, per_entry: CHUNKS[:1])
     retrieved = {"results": [{"entry_id": "arrakis"}], "timings": {"vector_s": 0.2}}

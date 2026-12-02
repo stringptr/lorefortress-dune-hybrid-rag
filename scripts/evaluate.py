@@ -19,11 +19,14 @@ PUNCT_RE = re.compile(r"[^a-z0-9\s]")
 SPACE_RE = re.compile(r"\s+")
 ARTICLES = {"a", "an", "the"}
 DEFAULT_KS = (3, 5, 10)
+CITATION_RE = re.compile(r"\s*\([^()]*\)\s*$")
 
 JUDGE_SYSTEM = """You grade one answer to a Dune lore question.
 Return JSON only: {"correct": true|false, "reason": str}.
-Mark correct only when the predicted answer conveys the gold answer. Ignore wording, aliases,
-and extra detail. Mark incorrect when it contradicts the gold answer or says it does not know."""
+Mark correct only when the predicted answer conveys the gold answer. The gold answer may be a
+terse phrase while the prediction is a full sentence; judge the content, not the length or style.
+Ignore wording, aliases, extra detail, and a trailing parenthetical citation such as "(Arrakis)".
+Mark incorrect when it contradicts the gold answer or says it does not know."""
 
 
 def read_queries(limit: int | None = None, hop: int | None = None) -> list[dict]:
@@ -44,6 +47,16 @@ def split_ids(value: str) -> list[str]:
 def normalize_answer(text: str) -> str:
     text = PUNCT_RE.sub(" ", (text or "").lower())
     return " ".join(token for token in SPACE_RE.sub(" ", text).split() if token not in ARTICLES)
+
+
+def strip_citation(text: str) -> str:
+    """Drop the trailing "(Entry Title)" the generator is told to append."""
+    text = (text or "").strip()
+    while True:
+        stripped = CITATION_RE.sub("", text).strip()
+        if stripped == text:
+            return text
+        text = stripped
 
 
 def exact_match(predicted: str, gold: str) -> float:
@@ -226,8 +239,9 @@ def evaluate(
             )
             record["answer"] = generated.get("answer", "")
             record["citations"] = generated.get("citations", [])
-            record["em"] = exact_match(record["answer"], record["gold_answer"])
-            record["f1"] = token_f1(record["answer"], record["gold_answer"])
+            core = strip_citation(record["answer"])
+            record["em"] = exact_match(core, record["gold_answer"])
+            record["f1"] = token_f1(core, record["gold_answer"])
             record["llm_s"] = generated.get("timings", {}).get("llm_s", 0.0)
             if generated.get("error"):
                 record["error"] = generated["error"]

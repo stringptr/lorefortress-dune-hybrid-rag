@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import re
 import time
 
 from openai import OpenAI
 
 from . import config, progress, retrieval
 from .vector import chunks_for_entries
+
+# qwen3 spends the whole token budget on <think> unless disabled; /no_think is its soft switch.
+THINK_SUFFIX = "\n/no_think"
+THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
 
 RAG_SYSTEM = """You answer questions about the Dune universe using ONLY the numbered context.
 Rules:
@@ -38,17 +43,27 @@ def build_context(chunks: list[dict], max_chars: int = 6000) -> str:
     return "\n\n".join(blocks)
 
 
-def _chat(client: OpenAI, model: str, system: str, prompt: str) -> str:
-    response = client.chat.completions.create(
-        model=model,
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0,
-        max_tokens=200,
-    )
-    return (response.choices[0].message.content or "").strip()
+def _strip_think(text: str | None) -> str:
+    text = (text or "").strip()
+    # A budget-cut response ends inside <think> with no closing tag; the whole content is reasoning.
+    if text.startswith("<think>") and "</think>" not in text:
+        return ""
+    return THINK_RE.sub("", text).strip()
+
+
+def _chat(client: OpenAI, model: str, system: str, prompt: str, max_tokens: int = 300) -> str:
+    messages = [
+        {"role": "system", "content": system + THINK_SUFFIX},
+        {"role": "user", "content": prompt},
+    ]
+    for _ in range(2):
+        response = client.chat.completions.create(
+            model=model, messages=messages, temperature=0, max_tokens=max_tokens
+        )
+        answer = _strip_think(response.choices[0].message.content)
+        if answer:
+            return answer
+    return ""
 
 
 def generate(
