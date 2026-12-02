@@ -262,3 +262,27 @@ Menambahkan `scripts/generate.py` (jawaban context-only + mode `closed-book`), `
 - `scripts/cli.py`, `scripts/retrieval.py`, `scripts/vector.py`
 - `tests/test_generate.py`, `tests/test_evaluate.py`, `tests/test_bench.py` (baru)
 - `README.md`, `docs/PROJECT_OVERVIEW.md`
+
+## 2026-12-02 - 16:18 - Sheet adjudikasi manual setelah merge
+
+**Commit:** 7693288
+
+**Deskripsi:**
+Menambahkan `hybridrag gold adjudicate-sheet` yang membuat `gold/decisions.csv` dari baris `needs_adjudication=true` di `gold/adjudication.csv`, lengkap dengan konteks fakta kartu, label A dan B, serta metrik kesepakatan. `hybridrag gold check` sekarang juga memvalidasi `decisions.csv`, dan alur manual didokumentasikan di `gold/ADJUDICATION_GUIDE.md`.
+
+**Catatan:**
+- Sheet hanya berisi baris yang tidak setuju; `--all` menyertakan baris setuju untuk inspeksi, tetapi keputusan baris itu diabaikan `finalize`.
+- `gold adjudicate-sheet` dan `gold adjudicate` menolak menimpa `decisions.csv` yang sudah berisi keputusan kecuali diberi `--force`.
+- Kolom keputusan sama dengan `DECISION_FIELDS`, jadi `finalize` membaca hasil manual tanpa konversi.
+- Anotator/adjudicator tetap dilarang melihat chunk, embedding, atau hasil retrieval agar qrels tidak bias.
+
+**Hasil:**
+- `gold check` melaporkan verdict kosong/invalid, jawaban kosong non-drop, slug asing, qid duplikat, qid di luar adjudication, dan disagreement yang belum diputuskan.
+- Unit test: 67 lulus, 3 integration skip.
+
+**Temuan:**
+- `finalize` melewati baris yang verdict-nya kosong, sehingga satu baris terlewat dapat menghilangkan pertanyaan dari gold tanpa error; `gold check` sekarang menandai kondisi itu lewat `undecided_disagreements`.
+
+**File yang diubah:**
+- `scripts/gold.py`, `scripts/cli.py`, `tests/test_gold.py`
+- `gold/ADJUDICATION_GUIDE.md` (baru), `README.md`
