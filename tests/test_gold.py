@@ -224,3 +224,66 @@ def test_check_sheets_flags_blank_and_unknown(tmp_path, monkeypatch):
     assert ("ghost", 1) in report["annotators"]["a"]["unknown_entry_ids"]
     assert report["annotators"]["b"]["blank_verdict"] == 0
     assert report["duplicate_qids"] == []
+
+
+ADJ_ROW = {
+    "qid": "q0001", "question": "Q", "hops": "1", "type": "fact", "seed_entry_ids": "a",
+    "a_verdict": "keep", "a_question": "Q", "a_hops": "1", "a_answer": "A", "a_entry_ids": "a",
+    "a_confidence": "0.9", "b_verdict": "drop", "b_question": "", "b_hops": "", "b_answer": "",
+    "b_entry_ids": "", "b_confidence": "0.2", "answer_match": "false", "entries_jaccard": "0",
+    "hops_match": "true", "needs_adjudication": "true",
+}
+
+
+def _seed_adjudication(tmp_path, monkeypatch, rows=None):
+    monkeypatch.setattr(gold.config, "GOLD", tmp_path)
+    monkeypatch.setattr(gold, "load_entries", lambda limit=None: [SHEET_ENTRY])
+    gold.write_csv(
+        "candidates.csv",
+        [{"qid": "q0001", "question": "Q", "hops": "1", "type": "fact",
+          "seed_entry_ids": "a", "seed_evidence": "A -[X]-> B"}],
+        gold.CANDIDATE_FIELDS,
+    )
+    gold.write_csv("adjudication.csv", rows if rows is not None else [ADJ_ROW], gold.ADJUDICATION_FIELDS)
+
+
+def test_adjudicate_sheet_prefills_disagreements_only(tmp_path, monkeypatch):
+    agreed = {**ADJ_ROW, "qid": "q0002", "needs_adjudication": "false"}
+    _seed_adjudication(tmp_path, monkeypatch, [ADJ_ROW, agreed])
+    result = gold.adjudicate_sheet()
+    assert result["rows"] == 1
+    rows = gold.read_csv("decisions.csv")
+    assert [r["qid"] for r in rows] == ["q0001"]
+    assert rows[0]["a_answer"] == "A" and rows[0]["b_verdict"] == "drop"
+    assert "A (a)" in rows[0]["context"] and rows[0]["seed_evidence"] == "A -[X]-> B"
+    assert rows[0]["verdict"] == "" and rows[0]["gold_answer"] == ""
+    assert gold.adjudicate_sheet(all_rows=True)["rows"] == 2
+
+
+def test_adjudicate_sheet_refuses_to_overwrite_decisions(tmp_path, monkeypatch):
+    _seed_adjudication(tmp_path, monkeypatch)
+    gold.adjudicate_sheet()
+    rows = gold.read_csv("decisions.csv")
+    rows[0]["verdict"] = "keep"
+    gold.write_csv("decisions.csv", rows, gold.ADJUDICATION_SHEET_FIELDS)
+    with pytest.raises(SystemExit):
+        gold.adjudicate_sheet()
+    assert gold.adjudicate_sheet(force=True)["rows"] == 1
+
+
+def test_check_sheets_validates_decisions(tmp_path, monkeypatch):
+    _seed_adjudication(tmp_path, monkeypatch)
+    gold.write_csv(
+        "decisions.csv",
+        [
+            {"qid": "q0001", "verdict": "", "gold_answer": "", "gold_entry_ids": "ghost"},
+            {"qid": "q9999", "verdict": "keep", "gold_answer": "A", "gold_entry_ids": "a"},
+        ],
+        gold.ADJUDICATION_SHEET_FIELDS,
+    )
+    report = gold.check_sheets()["decisions"]
+    assert report["rows"] == 2
+    assert report["blank_verdict"] == 1
+    assert ("ghost", 1) in report["unknown_entry_ids"]
+    assert report["not_in_adjudication"] == ["q9999"]
+    assert report["undecided_disagreements"] == ["q0001"]

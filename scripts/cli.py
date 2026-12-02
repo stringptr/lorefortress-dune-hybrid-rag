@@ -130,6 +130,13 @@ def main(argv: list[str] | None = None) -> None:
     adjudicate_p = gold_sub.add_parser("adjudicate", help="resolve disagreements with the judge LLM", parents=[common])
     adjudicate_p.add_argument("--all", action="store_true", help="adjudicate every row, not only disagreements")
     adjudicate_p.add_argument("--limit", type=int, default=None)
+    adjudicate_p.add_argument("--force", action="store_true", help="overwrite decisions.csv that already has decisions")
+
+    adjudicate_sheet_p = gold_sub.add_parser(
+        "adjudicate-sheet", help="write a prefilled decisions.csv for a human adjudicator", parents=[common])
+    adjudicate_sheet_p.add_argument("--all", action="store_true", help="include agreed rows, not only disagreements")
+    adjudicate_sheet_p.add_argument("--force", action="store_true",
+                                    help="overwrite decisions.csv that already has decisions")
 
     gold_sub.add_parser("finalize", help="write gold/queries.csv from agreed + adjudicated rows", parents=[common])
     gold_sub.add_parser("kappa", help="report inter-annotator agreement", parents=[common])
@@ -195,7 +202,9 @@ def _run_gold(args) -> dict:
     if args.gold_command == "merge":
         return gold.merge()
     if args.gold_command == "adjudicate":
-        return gold.adjudicate(only_disagreements=not args.all, limit=args.limit)
+        return gold.adjudicate(only_disagreements=not args.all, limit=args.limit, force=args.force)
+    if args.gold_command == "adjudicate-sheet":
+        return gold.adjudicate_sheet(all_rows=args.all, force=args.force)
     if args.gold_command == "finalize":
         return gold.finalize()
     if args.gold_command == "kappa":

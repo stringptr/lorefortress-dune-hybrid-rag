@@ -74,7 +74,15 @@ uv run hybridrag gold sheets              # annotation_a.csv + annotation_b.csv
 uv run hybridrag gold check               # blank/invalid cells and unknown slugs
 ```
 
-The sheets use the same columns as the CLI annotator, so either path feeds the same merge.
+After `gold merge`, a human adjudicator can fill the decision sheet instead of running the LLM
+adjudicator (see `gold/ADJUDICATION_GUIDE.md`):
+
+```sh
+uv run hybridrag gold adjudicate-sheet    # decisions.csv for disagreement rows
+uv run hybridrag gold check               # also validates decisions.csv
+```
+
+The sheets use the same columns as the CLI path, so either path feeds the same merge and finalize.
 
 ```sh
 uv run hybridrag gold draft                       # candidates.csv from graph chains

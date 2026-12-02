@@ -30,6 +30,13 @@ ADJUDICATION_FIELDS = [
     "answer_match", "entries_jaccard", "hops_match", "needs_adjudication",
 ]
 DECISION_FIELDS = ["qid", "verdict", "question", "hops", "type", "gold_answer", "gold_entry_ids", "reason"]
+ADJUDICATION_SHEET_FIELDS = [
+    "qid", "draft_question", "hops", "type", "seed_entry_ids", "seed_evidence", "context",
+    "a_verdict", "a_question", "a_hops", "a_answer", "a_entry_ids", "a_confidence",
+    "b_verdict", "b_question", "b_hops", "b_answer", "b_entry_ids", "b_confidence",
+    "answer_match", "entries_jaccard", "hops_match",
+    "verdict", "question", "gold_answer", "gold_entry_ids", "reason",
+]
 QUERY_FIELDS = ["qid", "question", "hops", "type", "gold_answer", "gold_entry_ids", "source"]
 
 # Draft allocation per bucket (1-hop, 2-hop, 3-hop, list/aggregation), ~10% over target.
@@ -151,7 +158,47 @@ def check_sheets() -> dict:
             "blank_entry_ids": blank_entries,
             "unknown_entry_ids": unknown.most_common(10),
         }
-    return {"annotators": report, "duplicate_qids": sorted(duplicates)}
+
+    decisions = read_csv("decisions.csv")
+    adjudication = read_csv("adjudication.csv")
+    in_adjudication = {r["qid"] for r in adjudication}
+    disagreements = {r["qid"] for r in adjudication
+                     if str(r.get("needs_adjudication", "")).lower() == "true"}
+    unknown_decisions: Counter[str] = Counter()
+    decided_qids: Counter[str] = Counter()
+    blank_verdict = invalid = blank_answer = 0
+    decided: set[str] = set()
+    for row in decisions:
+        qid = str(row.get("qid", "")).strip()
+        if not qid:
+            continue
+        decided_qids[qid] += 1
+        verdict = str(row.get("verdict", "")).strip()
+        if not verdict:
+            blank_verdict += 1
+        elif verdict not in {"keep", "fix", "drop"}:
+            invalid += 1
+        else:
+            decided.add(qid)
+        if verdict != "drop" and not str(row.get("gold_answer", "")).strip():
+            blank_answer += 1
+        for eid in _split_ids(row.get("gold_entry_ids", "")):
+            if eid not in known:
+                unknown_decisions[eid] += 1
+    duplicates.update(qid for qid, count in decided_qids.items() if count > 1)
+    return {
+        "annotators": report,
+        "decisions": {
+            "rows": len(decisions),
+            "blank_verdict": blank_verdict,
+            "invalid_verdict": invalid,
+            "blank_answer": blank_answer,
+            "unknown_entry_ids": unknown_decisions.most_common(10),
+            "not_in_adjudication": sorted(q for q in decided_qids if q not in in_adjudication),
+            "undecided_disagreements": sorted(disagreements - decided),
+        },
+        "duplicate_qids": sorted(duplicates),
+    }
 
 
 
@@ -602,6 +649,46 @@ def merge() -> dict:
             "output": str(path)}
 
 
+def adjudicate_sheet(all_rows: bool = False, force: bool = False) -> dict:
+    """Prefilled decisions.csv for a human adjudicator after `gold merge`."""
+    rows = read_csv("adjudication.csv")
+    if not rows:
+        raise SystemExit("no adjudication.csv; run `hybridrag gold merge` first")
+    if not all_rows:
+        rows = [r for r in rows if str(r.get("needs_adjudication", "")).lower() == "true"]
+    existing = read_csv("decisions.csv")
+    if not force and any(str(r.get("verdict", "")).strip() for r in existing):
+        raise SystemExit("decisions.csv already has decisions; re-run with --force to overwrite")
+
+    candidates = {r["qid"]: r for r in read_csv("candidates.csv")}
+    by_id = {e["entry_id"]: e for e in load_entries()}
+    sheet: list[dict] = []
+    for row in rows:
+        candidate = candidates.get(row["qid"], {})
+        seed_ids = row.get("seed_entry_ids") or candidate.get("seed_entry_ids", "")
+        question = candidate.get("question") or row.get("question", "")
+        entry = {
+            "qid": row["qid"],
+            "draft_question": question,
+            "hops": row.get("hops", ""),
+            "type": row.get("type", ""),
+            "seed_entry_ids": seed_ids,
+            "seed_evidence": candidate.get("seed_evidence", ""),
+            "context": _sheet_context(_split_ids(seed_ids), by_id),
+            "question": question,
+        }
+        for field in (
+            "a_verdict", "a_question", "a_hops", "a_answer", "a_entry_ids", "a_confidence",
+            "b_verdict", "b_question", "b_hops", "b_answer", "b_entry_ids", "b_confidence",
+            "answer_match", "entries_jaccard", "hops_match",
+        ):
+            entry[field] = row.get(field, "")
+        sheet.append(entry)
+    path = write_csv("decisions.csv", sheet, ADJUDICATION_SHEET_FIELDS)
+    progress.log(f"adjudicate-sheet: {len(sheet)} rows -> decisions.csv")
+    return {"rows": len(sheet), "output": str(path), "all": all_rows}
+
+
 ADJUDICATE_SYSTEM = """You are the adjudicator for a Dune benchmark gold set. Two annotators
 independently labelled one candidate question. Decide the final label using only the evidence.
 Return JSON only:
@@ -610,10 +697,13 @@ Return JSON only:
 "drop" when the evidence cannot support a unique answer."""
 
 
-def adjudicate(only_disagreements: bool = True, limit: int | None = None) -> dict:
+def adjudicate(only_disagreements: bool = True, limit: int | None = None,
+               force: bool = False) -> dict:
     rows = read_csv("adjudication.csv")
     if not rows:
         raise SystemExit("no adjudication.csv; run `hybridrag gold merge` first")
+    if not force and any(str(r.get("verdict", "")).strip() for r in read_csv("decisions.csv")):
+        raise SystemExit("decisions.csv already has decisions; re-run with --force to overwrite")
     if only_disagreements:
         rows = [r for r in rows if str(r["needs_adjudication"]).lower() == "true"]
     if limit:
