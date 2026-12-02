@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from openai import OpenAI
 
-from . import config, relations
+from . import config, progress, relations
 from .parse import load_entries
 
 SYSTEM_PROMPT = """You extract factual relations from a Dune lore encyclopedia entry.
@@ -81,10 +81,13 @@ def enrich(limit: int | None = None, force: bool = False) -> dict:
 
     processed = cached = 0
     total_valid = total_rejected = 0
-    for entry in entries:
+    progress.log(f"enrich: {len(entries)} entries with {config.LLM_MODEL}")
+    tracker = progress.bar(entries, len(entries), "enrich")
+    for entry in tracker:
         path = config.LLM_CACHE / f"{entry['entry_id']}.json"
         if path.exists() and not force:
             cached += 1
+            tracker.set_postfix(done=processed, cached=cached)
             continue
 
         messages = build_messages(entry)
@@ -124,6 +127,7 @@ def enrich(limit: int | None = None, force: bool = False) -> dict:
             encoding="utf-8",
         )
         processed += 1
+        tracker.set_postfix(done=processed, cached=cached)
 
     checks = total_valid + total_rejected
     return {

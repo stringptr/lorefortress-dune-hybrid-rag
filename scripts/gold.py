@@ -9,7 +9,7 @@ from pathlib import Path
 
 from openai import OpenAI
 
-from . import config, relations
+from . import config, progress, relations
 from .parse import load_entries
 
 LIST_SEP = ";"
@@ -169,6 +169,7 @@ def _draft_impl(entries, titles, adj, limit, polish, plan):
     seen_questions: set[str] = set()
     seeds = _seed_order(entries, adj)
 
+    progress.log(f"draft: target {plan} candidates")
     for hops, cap in zip((1, 2, 3), plan[:3]):
         count = 0
         for start in seeds:
@@ -202,8 +203,11 @@ def _draft_impl(entries, titles, adj, limit, polish, plan):
                 count += 1
                 if count >= cap:
                     break
+        progress.log(f"draft: {hops}-hop {count}/{cap}")
 
-    for row in _fanout_candidates(adj, titles, plan[3]):
+    fanout = _fanout_candidates(adj, titles, plan[3])
+    progress.log(f"draft: list/aggregation {len(fanout)}/{plan[3]}")
+    for row in fanout:
         key = relations.normalize(row["question"])
         if key in seen_questions:
             continue
@@ -308,7 +312,8 @@ def _template_question(titles, node_ids, path, hops):
 def _polish(candidates, entries):
     client = _client()
     by_id = {e["entry_id"]: e for e in entries}
-    for row in candidates:
+    progress.log(f"polish: {len(candidates)} candidates with {config.LLM_MODEL}")
+    for row in progress.bar(candidates, len(candidates), "polish"):
         context = _context(_split_ids(row["seed_entry_ids"]), by_id)
         prompt = (
             "Rewrite this into one natural research question. Keep it answerable from the "
@@ -434,11 +439,14 @@ def annotate(annotator: str, limit: int | None = None) -> dict:
     cache_dir.mkdir(parents=True, exist_ok=True)
     client = _client()
     done = cached = 0
-    for row in candidates:
+    progress.log(f"annotate-{annotator}: {len(candidates)} candidates with {model}")
+    tracker = progress.bar(candidates, len(candidates), f"annotate-{annotator}")
+    for row in tracker:
         qid = row["qid"]
         cache = cache_dir / f"{qid}.json"
         if cache.exists():
             cached += 1
+            tracker.set_postfix(done=done, cached=cached)
             continue
         prompt = (
             f"Question: {row['question']}\nHops (draft): {row['hops']}\n"
@@ -447,6 +455,7 @@ def annotate(annotator: str, limit: int | None = None) -> dict:
         announcement = _normalize_annotation(qid, _chat_json(client, model, prompt, ANNOTATE_SYSTEM))
         cache.write_text(json.dumps(announcement, ensure_ascii=False, indent=1), encoding="utf-8")
         done += 1
+        tracker.set_postfix(done=done, cached=cached)
 
     rows = [
         json.loads((cache_dir / f"{row['qid']}.json").read_text(encoding="utf-8"))
@@ -468,7 +477,7 @@ def merge() -> dict:
         raise SystemExit("missing annotation_a.csv or annotation_b.csv")
     rows = []
     disagreements = 0
-    for cand in candidates:
+    for cand in progress.bar(candidates, len(candidates), "merge"):
         qid = cand["qid"]
         a, b = a_rows.get(qid), b_rows.get(qid)
         if not a or not b:
@@ -519,11 +528,14 @@ def adjudicate(only_disagreements: bool = True, limit: int | None = None) -> dic
     cache_dir.mkdir(parents=True, exist_ok=True)
     client = _client()
     done = cached = 0
-    for row in rows:
+    progress.log(f"adjudicate: {len(rows)} rows with {config.GOLD_ADJUDICATOR_MODEL}")
+    tracker = progress.bar(rows, len(rows), "adjudicate")
+    for row in tracker:
         qid = row["qid"]
         cache = cache_dir / f"{qid}.json"
         if cache.exists():
             cached += 1
+            tracker.set_postfix(done=done, cached=cached)
             continue
         prompt = (
             f"Question: {row['question']}\nSeed entries:\n{_context(_split_ids(row['seed_entry_ids']), by_id)}\n"
@@ -534,6 +546,7 @@ def adjudicate(only_disagreements: bool = True, limit: int | None = None) -> dic
         decision["qid"] = qid
         cache.write_text(json.dumps(decision, ensure_ascii=False, indent=1), encoding="utf-8")
         done += 1
+        tracker.set_postfix(done=done, cached=cached)
     decisions = []
     for row in rows:
         cache = cache_dir / f"{row['qid']}.json"
@@ -566,7 +579,7 @@ def finalize() -> dict:
     rows = read_csv("adjudication.csv")
     decisions = {r["qid"]: r for r in read_csv("decisions.csv")}
     final: list[dict] = []
-    for row in rows:
+    for row in progress.bar(rows, len(rows), "finalize"):
         if str(row["needs_adjudication"]).lower() != "true":
             source = "agreed"
             chosen = {

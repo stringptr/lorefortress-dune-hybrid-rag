@@ -8,7 +8,7 @@ from collections import Counter
 
 from neo4j import GraphDatabase
 
-from . import config, relations
+from . import config, progress, relations
 from .parse import load_entries
 from .vector import search as vector_search
 
@@ -154,21 +154,31 @@ def retrieve(
     titles = {e["entry_id"]: e["title"] for e in entries}
     seeds: list[str] = []
     error = ""
+    progress.log(f"retrieve: method={method} top_k={top_k} depth={depth}")
     try:
         if method == "vector":
             ranked = vector_entries(text, top_k, rerank)
+            progress.log(f"retrieve: vector -> {len(ranked)} entries")
         elif method == "graph":
             index = relations.build_index(entries)
             seeds, ranked = graph_entries(text, top_k, depth, index)
+            progress.log(f"retrieve: graph seeds={len(seeds)} -> {len(ranked)} entries")
         elif method == "bm25":
             bm25 = bm25 or BM25(entries)
             ranked = bm25.search(text, top_k)
+            progress.log(f"retrieve: bm25 -> {len(ranked)} entries")
         else:
             index = relations.build_index(entries)
             seeds, graph_ranked = graph_entries(text, top_k, depth, index)
-            ranked = rrf([vector_entries(text, top_k, rerank), graph_ranked])[:top_k]
+            vector_ranked = vector_entries(text, top_k, rerank)
+            progress.log(
+                f"retrieve: vector={len(vector_ranked)} graph={len(graph_ranked)} seeds={len(seeds)}"
+            )
+            ranked = rrf([vector_ranked, graph_ranked])[:top_k]
+            progress.log(f"retrieve: fused -> {len(ranked)} entries")
     except Exception as exc:  # noqa: BLE001 - report an unreachable store instead of crashing
         ranked, error = [], f"{type(exc).__name__}: {exc}"
+        progress.log(f"retrieve: error {error}")
     return {
         "method": method,
         "query": text,

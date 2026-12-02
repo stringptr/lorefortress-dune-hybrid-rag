@@ -5,7 +5,7 @@ from pathlib import Path
 from neo4j import GraphDatabase
 from qdrant_client import QdrantClient
 
-from . import config
+from . import config, progress
 from .parse import load_entries
 from .relations import build_index, resolution_report
 
@@ -17,6 +17,7 @@ def _dir_size(path: Path) -> int:
 
 
 def stats() -> dict:
+    progress.log("stats: reading parsed entries")
     entries = load_entries()
     index = build_index(entries)
     result = {
@@ -31,6 +32,7 @@ def stats() -> dict:
         "resolution": resolution_report(entries, index),
     }
 
+    progress.log("stats: querying Neo4j")
     driver = GraphDatabase.driver(config.NEO4J_URI, auth=(config.NEO4J_USER, config.NEO4J_PASSWORD))
     try:
         with driver.session() as session:
@@ -51,6 +53,7 @@ def stats() -> dict:
         driver.close()
 
     client = QdrantClient(url=config.QDRANT_URL)
+    progress.log("stats: counting Qdrant points")
     result["qdrant_points"] = client.count(config.QDRANT_COLLECTION).count
     result["qdrant_store_bytes"] = _dir_size(config.ROOT / "volumes" / "qdrant_data")
     return result

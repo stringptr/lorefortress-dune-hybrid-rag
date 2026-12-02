@@ -42,6 +42,13 @@ hybridrag verify
 
 Every command accepts `--limit N` for a pilot. `scrape` resumes from cached files.
 
+Progress bars and stage logs go to **stderr** (`processed/total`), so stdout stays clean JSON. Add `--quiet` to any command to silence them:
+
+```sh
+hybridrag embed                       # chunk/embed/upsert progress
+hybridrag --quiet stats > stats.json  # JSON only
+```
+
 Extraction modes:
 
 - `structured` (default): fact card rows, prose `MENTIONS`, followed-from / mentioned-in.

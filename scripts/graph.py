@@ -5,7 +5,7 @@ import json
 
 from neo4j import GraphDatabase
 
-from . import config, relations
+from . import config, progress, relations
 from .parse import load_entries
 
 CONSTRAINTS = [
@@ -28,8 +28,9 @@ def _batches(rows: list[dict], size: int = 1000):
         yield rows[i : i + size]
 
 
-def _write(session, query: str, rows: list[dict]) -> None:
-    for batch in _batches(rows):
+def _write(session, query: str, rows: list[dict], desc: str = "write") -> None:
+    batches = (len(rows) + 999) // 1000
+    for batch in progress.bar(_batches(rows), batches, desc):
         session.run(query, rows=batch).consume()
 
 
@@ -62,6 +63,7 @@ def load_llm_edges(index: dict[str, str]) -> list[dict]:
 
 def load(limit: int | None = None, mode: str = "structured", reset: bool = False) -> dict:
     entries = load_entries(limit)
+    progress.log(f"load: {len(entries)} entries, mode={mode}, reset={reset}")
     aliases = relations.load_aliases()
     index = relations.build_index(entries, aliases)
     alias_rows = [
@@ -143,12 +145,14 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
         semantic.extend(relations.card_relations(e, index))
     if mode in {"llm", "both"}:
         semantic.extend(load_llm_edges(index))
+    progress.log(f"load: {len(semantic)} semantic edges, {len(alias_rows)} aliases")
 
     try:
         with driver.session() as session:
             for statement in CONSTRAINTS:
                 session.run(statement).consume()
             if reset:
+                progress.log("load: deleting existing graph")
                 session.run("MATCH (n) DETACH DELETE n").consume()
 
             _write(
@@ -162,6 +166,7 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
                     e.has_card = row.has_card, e.word_count = row.word_count
                 """,
                 entry_rows,
+                "entries",
             )
             _write(
                 session,
@@ -172,6 +177,7 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
                 MERGE (e)-[:IN_CATEGORY]->(c)
                 """,
                 category_rows,
+                "categories",
             )
             _write(
                 session,
@@ -182,6 +188,7 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
                 MERGE (e)-[:WRITTEN_BY]->(a)
                 """,
                 author_rows,
+                "authors",
             )
             _write(
                 session,
@@ -193,6 +200,7 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
                 MERGE (e)-[r:CITES {edge_id: row.edge_id}]->(s)
                 """,
                 [{**r, "edge_id": edge_id("CITES", r["entry_id"], r["name"])} for r in source_rows],
+                "sources",
             )
             _write(
                 session,
@@ -205,6 +213,7 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
                 SET r.ordinal = row.ordinal
                 """,
                 fact_rows,
+                "facts",
             )
             _write(
                 session,
@@ -216,6 +225,7 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
                 SET r.count = row.count
                 """,
                 mention_rows,
+                "mentions",
             )
             _write(
                 session,
@@ -227,6 +237,7 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
                 SET r.kind = row.kind
                 """,
                 related_rows,
+                "related",
             )
 
             entity_rows = [
@@ -243,6 +254,7 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
                     session,
                     "UNWIND $rows AS row MERGE (n:Entity {entity_id: row.entity_id}) SET n.name = row.name",
                     entity_rows,
+                    "entities",
                 )
 
             if alias_rows:
@@ -251,6 +263,7 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
                     "UNWIND $rows AS row MERGE (n:Entity {entity_id: row.entity_id}) "
                     "SET n.name = row.name, n.source = 'manual'",
                     alias_rows,
+                    "aliases",
                 )
                 _write(
                     session,
@@ -262,6 +275,7 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
                     SET r.kind = 'manual'
                     """,
                     alias_rows,
+                    "alias-edges",
                 )
 
             groups: dict[tuple[str, str, str], list[dict]] = {}
@@ -285,6 +299,7 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
                         r.section = row.section, r.model = row.model
                     """,
                     rows,
+                    f"edges {label}",
                 )
     finally:
         driver.close()

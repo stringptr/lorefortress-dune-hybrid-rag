@@ -9,7 +9,7 @@ from pathlib import Path
 
 import requests
 
-from . import config
+from . import config, progress
 
 ENTRY_RE = re.compile(r"^https://www\.lorefortress\.com/dune/[^/]+$")
 
@@ -48,18 +48,22 @@ def scrape(limit: int | None = None, delay: float = 0.3) -> dict:
 
     sitemap_path = config.RAW / "sitemap.xml"
     if sitemap_path.exists():
+        progress.log("scrape: using cached sitemap.xml")
         sitemap_xml = sitemap_path.read_text(encoding="utf-8")
     else:
+        progress.log("scrape: fetching sitemap.xml")
         sitemap_xml = _get(session, f"{config.SITE}/sitemap.xml").text
         sitemap_path.write_text(sitemap_xml, encoding="utf-8")
 
     urls = entry_urls(sitemap_xml)
     if limit:
         urls = urls[:limit]
+    progress.log(f"scrape: {len(urls)} entry pages")
 
     manifest: dict[str, dict] = {}
     fetched = skipped = 0
-    for url in urls:
+    tracker = progress.bar(urls, len(urls), "scrape")
+    for url in tracker:
         slug = slug_of(url)
         path = config.RAW / f"{slug}.html"
         if path.exists() and path.stat().st_size > 0:
@@ -69,6 +73,7 @@ def scrape(limit: int | None = None, delay: float = 0.3) -> dict:
             path.write_bytes(r.content)
             fetched += 1
             time.sleep(delay)
+        tracker.set_postfix(fetched=fetched, skipped=skipped)
         body = path.read_bytes()
         manifest[slug] = {
             "slug": slug,

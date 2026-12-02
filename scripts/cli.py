@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 
-from . import gold, graph, llm, parse, retrieval, scrape, stats, vector
+from . import gold, graph, llm, parse, progress, retrieval, scrape, stats, vector
 from .query import ask, verify
 
 
@@ -13,6 +13,11 @@ def _print(payload: dict | list) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="hybridrag", description="Dune lore graph + vector pipeline")
+    parser.add_argument("-q", "--quiet", action="store_true", help="disable progress output")
+    parser.set_defaults(quiet=False)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("-q", "--quiet", action="store_true", default=argparse.SUPPRESS,
+                        help="disable progress output")
     sub = parser.add_subparsers(dest="command", required=True)
 
     for name, help_text in (
@@ -21,7 +26,7 @@ def main(argv: list[str] | None = None) -> None:
         ("embed", "chunk and embed entries into Qdrant"),
         ("enrich", "extract prose relations with the configured LLM"),
     ):
-        p = sub.add_parser(name, help=help_text)
+        p = sub.add_parser(name, help=help_text, parents=[common])
         p.add_argument("--limit", type=int, default=None)
 
     scrape_p = sub.choices["scrape"]
@@ -35,51 +40,52 @@ def main(argv: list[str] | None = None) -> None:
     enrich_p = sub.choices["enrich"]
     enrich_p.add_argument("--force", action="store_true", help="ignore the per-page cache")
 
-    load_p = sub.add_parser("load", help="load the graph into Neo4j")
+    load_p = sub.add_parser("load", help="load the graph into Neo4j", parents=[common])
     load_p.add_argument("--limit", type=int, default=None)
     load_p.add_argument("--relations", choices=["structured", "llm", "both"], default="structured")
     load_p.add_argument("--reset", action="store_true", help="delete all nodes before loading")
 
-    ask_p = sub.add_parser("ask", help="semantic search over the vector store")
+    ask_p = sub.add_parser("ask", help="semantic search over the vector store", parents=[common])
     ask_p.add_argument("text")
     ask_p.add_argument("--top-k", type=int, default=5)
     ask_p.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None,
                        help="cross-encoder rerank; defaults to RERANK_ENABLED in .env")
 
-    retrieve_p = sub.add_parser("retrieve", help="rank entries with a vector, graph, BM25, or hybrid retriever")
+    retrieve_p = sub.add_parser("retrieve", help="rank entries with a vector, graph, BM25, or hybrid retriever", parents=[common])
     retrieve_p.add_argument("text")
     retrieve_p.add_argument("--method", choices=retrieval.METHODS, default="hybrid")
     retrieve_p.add_argument("--k", type=int, default=10)
     retrieve_p.add_argument("--depth", type=int, default=2, help="graph traversal hops (1-3)")
     retrieve_p.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None)
 
-    sub.add_parser("stats", help="print corpus, graph, and vector counts")
-    sub.add_parser("verify", help="run the canned end-to-end checks")
+    sub.add_parser("stats", help="print corpus, graph, and vector counts", parents=[common])
+    sub.add_parser("verify", help="run the canned end-to-end checks", parents=[common])
 
-    gold_p = sub.add_parser("gold", help="build the gold query set with LLM annotators")
+    gold_p = sub.add_parser("gold", help="build the gold query set with LLM annotators", parents=[common])
     gold_sub = gold_p.add_subparsers(dest="gold_command", required=True)
 
-    draft_p = gold_sub.add_parser("draft", help="generate candidate questions from graph chains")
+    draft_p = gold_sub.add_parser("draft", help="generate candidate questions from graph chains", parents=[common])
     draft_p.add_argument("--limit", type=int, default=None)
     draft_p.add_argument("--plan", type=str, default="36,36,24,13",
                          help="candidate allocation per bucket: 1-hop,2-hop,3-hop,list/aggregation")
     draft_p.add_argument("--polish", action=argparse.BooleanOptionalAction, default=True,
                          help="rewrite drafts with the LLM (default on)")
 
-    annotate_p = gold_sub.add_parser("annotate", help="annotate candidates with one LLM")
+    annotate_p = gold_sub.add_parser("annotate", help="annotate candidates with one LLM", parents=[common])
     annotate_p.add_argument("--annotator", choices=["a", "b"], required=True)
     annotate_p.add_argument("--limit", type=int, default=None)
 
-    gold_sub.add_parser("merge", help="merge both annotations into the adjudication CSV")
+    gold_sub.add_parser("merge", help="merge both annotations into the adjudication CSV", parents=[common])
 
-    adjudicate_p = gold_sub.add_parser("adjudicate", help="resolve disagreements with the judge LLM")
+    adjudicate_p = gold_sub.add_parser("adjudicate", help="resolve disagreements with the judge LLM", parents=[common])
     adjudicate_p.add_argument("--all", action="store_true", help="adjudicate every row, not only disagreements")
     adjudicate_p.add_argument("--limit", type=int, default=None)
 
-    gold_sub.add_parser("finalize", help="write gold/queries.csv from agreed + adjudicated rows")
-    gold_sub.add_parser("kappa", help="report inter-annotator agreement")
+    gold_sub.add_parser("finalize", help="write gold/queries.csv from agreed + adjudicated rows", parents=[common])
+    gold_sub.add_parser("kappa", help="report inter-annotator agreement", parents=[common])
 
     args = parser.parse_args(argv)
+    progress.configure(not args.quiet)
 
     if args.command == "scrape":
         _print(scrape.scrape(limit=args.limit, delay=args.delay))

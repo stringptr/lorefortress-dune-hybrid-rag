@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from . import progress
 from .graph import run_query
 from .vector import search
 
@@ -38,14 +39,17 @@ CARD_CHECKS = [
 
 def ask(text: str, top_k: int = 5, rerank: bool | None = None) -> list[dict]:
     """Semantic retrieval only; no answer generation (out of scope for v1)."""
-    return search(text, top_k=top_k, rerank=rerank)
+    progress.log(f"ask: {text!r} top_k={top_k}")
+    hits = search(text, top_k=top_k, rerank=rerank)
+    progress.log(f"ask: {len(hits)} hits")
+    return hits
 
 
 def verify() -> dict:
-    return {
-        "graph": {name: run_query(cypher) for name, cypher in CARD_CHECKS},
-        "vector": {
-            question: [hit["entry_id"] for hit in search(question, top_k=5)]
-            for question, _ in CANNED
-        },
-    }
+    graph = {}
+    for name, cypher in progress.bar(CARD_CHECKS, len(CARD_CHECKS), "verify-graph"):
+        graph[name] = run_query(cypher)
+    vector = {}
+    for question, _ in progress.bar(CANNED, len(CANNED), "verify-vector"):
+        vector[question] = [hit["entry_id"] for hit in search(question, top_k=5)]
+    return {"graph": graph, "vector": vector}

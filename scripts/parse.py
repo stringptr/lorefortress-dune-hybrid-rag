@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 
-from . import config
+from . import config, progress
 
 ENTRY_HREF_RE = re.compile(r"^/dune/([^/#?]+)$")
 
@@ -186,14 +186,18 @@ def parse_all(limit: int | None = None) -> dict:
     records: list[dict] = []
     failures: list[str] = []
     key_counts: Counter[str] = Counter()
-    for path in paths:
+    tracker = progress.bar(paths, len(paths), "parse")
+    for path in tracker:
         try:
             record = parse_entry(path)
         except Exception as exc:  # noqa: BLE001 - report and continue the batch
             failures.append(f"{path.name}: {exc}")
+            tracker.set_postfix(failed=len(failures))
             continue
         records.append(record)
         key_counts.update(f["key"] for f in record["facts"])
+
+    progress.log(f"parse: writing {len(records)} entries to {config.PARSED / 'entries.jsonl'}")
 
     out = config.PARSED / "entries.jsonl"
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8")

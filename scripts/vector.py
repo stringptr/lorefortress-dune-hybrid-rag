@@ -7,7 +7,7 @@ from fastembed.rerank.cross_encoder import TextCrossEncoder
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
-from . import config
+from . import config, progress
 from .parse import chunk_text, load_entries
 
 
@@ -69,18 +69,25 @@ def embed(
 ) -> dict:
     entries = load_entries(limit)
     chunks: list[dict] = []
-    for entry in entries:
+    tracker = progress.bar(entries, len(entries), "chunk")
+    for entry in tracker:
         for index, chunk in enumerate(build_chunks(entry, chunk_target, chunk_overlap)):
             chunk["chunk_id"] = f"{entry['entry_id']}:{index}"
             chunks.append(chunk)
+        tracker.set_postfix(chunks=len(chunks))
+    progress.log(f"embed: {len(chunks)} chunks from {len(entries)} entries")
 
     client = QdrantClient(url=config.QDRANT_URL)
+    progress.log(f"embed: loading {config.EMBED_MODEL}")
     model = TextEmbedding(model_name=config.EMBED_MODEL)
     dim = len(next(iter(model.embed(["dimension probe"]))))
+    progress.log(f"embed: dim={dim}, collection={config.QDRANT_COLLECTION}")
     ensure_collection(client, config.QDRANT_COLLECTION, dim, recreate)
 
     points: list[PointStruct] = []
-    for offset in range(0, len(chunks), 64):
+    batches = (len(chunks) + 63) // 64
+    tracker = progress.bar(range(0, len(chunks), 64), batches, "embed")
+    for offset in tracker:
         batch = chunks[offset : offset + 64]
         vectors = list(model.embed([c["text"] for c in batch]))
         points.extend(
@@ -91,7 +98,9 @@ def embed(
             )
             for c, vector in zip(batch, vectors)
         )
-    for offset in range(0, len(points), 256):
+        tracker.set_postfix(chunks=len(points))
+    upserts = (len(points) + 255) // 256
+    for offset in progress.bar(range(0, len(points), 256), upserts, "upsert"):
         client.upsert(config.QDRANT_COLLECTION, points=points[offset : offset + 256], wait=True)
 
     return {
@@ -126,6 +135,7 @@ def search(text: str, top_k: int = 5, rerank: bool | None = None) -> list[dict]:
     ]
 
     if use_rerank and rows:
+        progress.log(f"vector: reranking {len(rows)} candidates with {config.RERANK_MODEL}")
         encoder = TextCrossEncoder(model_name=config.RERANK_MODEL)
         scores = list(encoder.rerank(text, [row["text"] for row in rows]))
         for row, score in zip(rows, scores):
