@@ -1,0 +1,102 @@
+{
+  "subsets": [
+    {
+      "percent": 25,
+      "entries": 108,
+      "nodes": {
+        "Author": 9,
+        "Category": 26,
+        "Entity": 50,
+        "Entry": 108,
+        "Fact": 340,
+        "Source": 59
+      },
+      "edges": {
+        "ALIAS_OF": 13,
+        "CITES": 398,
+        "HAS_FACT": 356,
+        "IN_CATEGORY": 213,
+        "MENTIONS": 592,
+        "RELATED_TO": 686,
+        "WRITTEN_BY": 108
+      },
+      "qdrant_points": 1285,
+      "bytes": {
+        "neo4j": 544887520,
+        "qdrant": 482534413,
+        "parsed": 6650665
+      },
+      "load": {
+        "entries": 108,
+        "semantic_edges": 0
+      },
+      "embed": 1285
+    },
+    {
+      "percent": 50,
+      "entries": 216,
+      "nodes": {
+        "Author": 9,
+        "Category": 31,
+        "Entity": 50,
+        "Entry": 216,
+        "Fact": 673,
+        "Source": 87
+      },
+      "edges": {
+        "ALIAS_OF": 22,
+        "CITES": 806,
+        "HAS_FACT": 717,
+        "IN_CATEGORY": 427,
+        "MENTIONS": 1922,
+        "RELATED_TO": 1894,
+        "WRITTEN_BY": 216
+      },
+      "qdrant_points": 2497,
+      "bytes": {
+        "neo4j": 544950653,
+        "qdrant": 482547086,
+        "parsed": 6650665
+      },
+      "load": {
+        "entries": 216,
+        "semantic_edges": 0
+      },
+      "embed": 2497
+    },
+    {
+      "percent": 100,
+      "entries": 433,
+      "nodes": {
+        "Author": 9,
+        "Category": 33,
+        "Entity": 50,
+        "Entry": 433,
+        "Fact": 1245,
+        "Source": 147
+      },
+      "edges": {
+        "ALIAS_OF": 50,
+        "CITES": 1589,
+        "HAS_FACT": 1363,
+        "IN_CATEGORY": 870,
+        "LOCATED_IN": 1,
+        "MENTIONS": 6410,
+        "RELATED_TO": 5363,
+        "WRITTEN_BY": 433
+      },
+      "qdrant_points": 4930,
+      "bytes": {
+        "neo4j": 545133476,
+        "qdrant": 482534413,
+        "parsed": 6650665
+      },
+      "load": {
+        "entries": 433,
+        "semantic_edges": 1
+      },
+      "embed": 4930
+    }
+  ],
+  "final_state_percent": 100
+}
