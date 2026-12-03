@@ -586,7 +586,7 @@ Menambahkan dua tab baru. "Tanya" memanggil `generate.answer` lewat `POST /api/a
 
 ## 2026-12-03 - 07:32 - Perbandingan metode, unduhan, konteks, dan state URL
 
-**Commit:** belum di-commit (saran pesan: `feat(ui): compare methods, download results, and persist state`)
+**Commit:** 9205044
 
 **Deskripsi:**
 Menambah empat hal. Tab Evaluasi punya tombol "Bandingkan metode" yang menjalankan vector, graph, bm25, dan hybrid dengan parameter sama secara retrieval-only, lalu menampilkan R@3, R@5, R@10, MRR, dan p50; klik satu baris memuat detail per query metode itu. Hasil evaluasi bisa diunduh sebagai JSON (summary + records) atau CSV (satu baris per query). Tab Tanya menampilkan chunk konteks yang dipakai generator. Tab aktif, pertanyaan, dan entri terpilih disimpan di URL. `/api/health` sekarang memeriksa Qdrant, Neo4j, dan endpoint LLM secara terpisah.
