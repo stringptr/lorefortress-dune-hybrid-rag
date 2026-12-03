@@ -94,6 +94,8 @@ def _chat(client: OpenAI, model: str, system: str, prompt: str, max_tokens: int 
                 )
         raw = _strip_think(response.choices[0].message.content)
         if not raw:
+            # Thinking models can spend the whole budget before emitting content.
+            max_tokens *= 2
             continue
         payload = _parse_json(raw)
         if payload.get("answer"):

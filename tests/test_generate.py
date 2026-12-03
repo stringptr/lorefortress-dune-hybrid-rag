@@ -101,17 +101,20 @@ def test_generate_retries_when_thinking_ate_the_budget():
     class ThinkClient:
         def __init__(self):
             self.calls = 0
+            self.budgets = []
             self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
         def _create(self, **kwargs):
             self.calls += 1
-            content = "<think>unfinished reasoning" if self.calls == 1 else "Quentin Butler"
+            self.budgets.append(kwargs.get("max_tokens"))
+            content = "" if self.calls == 1 else "Quentin Butler"
             return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
 
     client = ThinkClient()
     result = generate.generate("Who is the father?", chunks=CHUNKS[:1], mode="rag", client=client)
     assert result["answer"] == "Quentin Butler"
     assert client.calls == 2
+    assert client.budgets == [400, 800]
 
 
 def test_generate_requests_no_thinking():
