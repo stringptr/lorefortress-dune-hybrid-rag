@@ -559,7 +559,7 @@ Menambahkan tab "Jelajah" yang menampilkan daftar entri dari Neo4j tanpa perlu q
 
 ## 2026-12-03 - 07:10 - Tab Tanya dan Evaluasi di UI
 
-**Commit:** belum di-commit (saran pesan: `feat(ui): add ask and evaluation tabs`)
+**Commit:** deede86
 
 **Deskripsi:**
 Menambahkan dua tab baru. "Tanya" memanggil `generate.answer` lewat `POST /api/ask`: retrieval dijalankan lebih dulu supaya UI bisa menampilkan judul entri, lalu jawaban, sitasi, entri hasil retrieval, dan timings. "Evaluasi" memanggil `evaluate.evaluate` lewat `POST /api/evaluate` dan menampilkan ringkasan metrik, tabel per hop, dan tabel per query. `GET /api/gold/queries` mengisi picker pertanyaan tanpa membocorkan gold answer.
