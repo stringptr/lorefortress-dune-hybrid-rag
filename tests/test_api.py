@@ -140,3 +140,121 @@ def test_categories_endpoint_returns_counts(monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == [{"name": "Planets", "count": 3}]
+
+
+RETRIEVED = {
+    "results": [{"rank": 1, "entry_id": "arrakis", "title": "Arrakis"}],
+    "timings": {"vector_s": 0.01},
+}
+
+ANSWERED = {
+    "answer": "Arrakis is a desert planet (Arrakis).",
+    "citations": ["arrakis"],
+    "timings": {"llm_s": 0.2},
+}
+
+
+def test_ask_returns_answer_with_titles(monkeypatch):
+    monkeypatch.setattr(main.retrieval, "retrieve", lambda *args, **kwargs: RETRIEVED)
+    monkeypatch.setattr(main.generate, "answer", lambda *args, **kwargs: ANSWERED)
+
+    response = client.post("/api/ask", json={"query": "Why is Arrakis important?"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["answer"].startswith("Arrakis is a desert planet")
+    assert body["citations"] == [
+        {"rank": 1, "entry_id": "arrakis", "title": "Arrakis"}
+    ]
+    assert body["retrieved"][0]["title"] == "Arrakis"
+
+
+def test_ask_closed_book_skips_retrieval(monkeypatch):
+    def never(*args, **kwargs):
+        raise AssertionError("retrieval should not run for closed-book")
+
+    monkeypatch.setattr(main.retrieval, "retrieve", never)
+    monkeypatch.setattr(
+        main.generate,
+        "answer",
+        lambda *args, **kwargs: {"answer": "A desert planet.", "citations": [], "timings": {}},
+    )
+
+    response = client.post("/api/ask", json={"query": "Arrakis?", "mode": "closed-book"})
+
+    assert response.status_code == 200
+    assert response.json()["retrieved"] == []
+
+
+def test_ask_failure_maps_to_503(monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("qdrant down")
+
+    monkeypatch.setattr(main.retrieval, "retrieve", boom)
+
+    response = client.post("/api/ask", json={"query": "Arrakis?"})
+
+    assert response.status_code == 503
+    assert "qdrant down" in response.json()["detail"]
+
+
+def test_gold_queries_hide_gold_answer(monkeypatch):
+    monkeypatch.setattr(
+        main.evaluation,
+        "read_queries",
+        lambda: [
+            {
+                "qid": "q1",
+                "question": "Who rules Arrakis?",
+                "hops": "1",
+                "type": "factoid",
+                "gold_answer": "House Atreides",
+                "gold_entry_ids": "house-atreides",
+            }
+        ],
+    )
+
+    response = client.get("/api/gold/queries")
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {"qid": "q1", "question": "Who rules Arrakis?", "hops": "1", "type": "factoid"}
+    ]
+
+
+def test_evaluate_returns_records(monkeypatch, tmp_path):
+    output = tmp_path / "ui.jsonl"
+    output.write_text('{"qid": "q1", "recall@5": 1.0}\n', encoding="utf-8")
+
+    def fake_evaluate(**kwargs):
+        assert kwargs["generate_answers"] is True
+        assert kwargs["judge"] is False
+        return {
+            "method": kwargs["method"],
+            "queries": 1,
+            "summary": {"recall@5": 1.0},
+            "output": str(output),
+        }
+
+    monkeypatch.setattr(main.evaluation, "evaluate", fake_evaluate)
+
+    response = client.post(
+        "/api/evaluate", json={"method": "hybrid", "limit": 1, "generate": True}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["records"][0]["qid"] == "q1"
+    assert body["summary"]["recall@5"] == 1.0
+
+
+def test_evaluate_failure_maps_to_503(monkeypatch):
+    def boom(**kwargs):
+        raise RuntimeError("llm down")
+
+    monkeypatch.setattr(main.evaluation, "evaluate", boom)
+
+    response = client.post("/api/evaluate", json={"method": "hybrid", "limit": 1})
+
+    assert response.status_code == 503
+    assert "llm down" in response.json()["detail"]

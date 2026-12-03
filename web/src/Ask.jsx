@@ -1,0 +1,221 @@
+import { useEffect, useState } from "react";
+
+const METHODS = [
+  ["hybrid", "Hybrid (RRF)"],
+  ["vector", "Vector"],
+  ["graph", "Graph"],
+  ["bm25", "BM25"],
+];
+
+const MODES = [
+  ["rag", "RAG (pakai konteks)"],
+  ["closed-book", "Closed-book (tanpa konteks)"],
+];
+
+function seconds(value) {
+  return typeof value === "number" ? `${value.toFixed(2)} s` : "-";
+}
+
+export default function Ask({ onSelect }) {
+  const [gold, setGold] = useState([]);
+  const [query, setQuery] = useState("");
+  const [method, setMethod] = useState("hybrid");
+  const [mode, setMode] = useState("rag");
+  const [topK, setTopK] = useState(10);
+  const [depth, setDepth] = useState(2);
+  const [rerank, setRerank] = useState(false);
+  const [status, setStatus] = useState("idle");
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    fetch("/api/gold/queries")
+      .then((response) => (response.ok ? response.json() : []))
+      .then((body) => setGold(Array.isArray(body) ? body : []))
+      .catch(() => setGold([]));
+  }, []);
+
+  function pickGold(event) {
+    const picked = gold.find((row) => row.qid === event.target.value);
+    if (picked) setQuery(picked.question);
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const text = query.trim();
+    if (!text) return;
+
+    setStatus("loading");
+    setError(null);
+
+    try {
+      const response = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: text,
+          method,
+          mode,
+          top_k: Number(topK),
+          depth: Number(depth),
+          rerank,
+        }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.detail ?? `HTTP ${response.status}`);
+
+      setResult(body);
+      setStatus("done");
+    } catch (err) {
+      setResult(null);
+      setError(err.message);
+      setStatus("error");
+    }
+  }
+
+  return (
+    <div className="layout">
+      <aside>
+        <form onSubmit={handleSubmit}>
+          <label htmlFor="gold-pick">Pertanyaan gold</label>
+          <select id="gold-pick" defaultValue="" onChange={pickGold}>
+            <option value="">Pilih untuk mengisi kolom</option>
+            {gold.map((row) => (
+              <option key={row.qid} value={row.qid}>
+                {row.qid} · hop {row.hops} · {row.type}
+              </option>
+            ))}
+          </select>
+
+          <label htmlFor="ask-query">Pertanyaan</label>
+          <input
+            id="ask-query"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Why is Arrakis important?"
+            autoComplete="off"
+          />
+
+          <label htmlFor="ask-method">Metode retrieval</label>
+          <select id="ask-method" value={method} onChange={(event) => setMethod(event.target.value)}>
+            {METHODS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+
+          <label htmlFor="ask-mode">Mode jawaban</label>
+          <select id="ask-mode" value={mode} onChange={(event) => setMode(event.target.value)}>
+            {MODES.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+
+          <label htmlFor="ask-topk">Jumlah entri: {topK}</label>
+          <input
+            id="ask-topk"
+            type="range"
+            min="1"
+            max="20"
+            value={topK}
+            onChange={(event) => setTopK(event.target.value)}
+          />
+
+          <label htmlFor="ask-depth">Kedalaman graph: {depth}</label>
+          <input
+            id="ask-depth"
+            type="range"
+            min="1"
+            max="3"
+            value={depth}
+            onChange={(event) => setDepth(event.target.value)}
+          />
+
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={rerank}
+              onChange={(event) => setRerank(event.target.checked)}
+            />
+            Rerank
+          </label>
+
+          <button type="submit" disabled={status === "loading" || !query.trim()}>
+            {status === "loading" ? "Menjawab..." : "Tanya"}
+          </button>
+        </form>
+      </aside>
+
+      <main>
+        {error && <p className="error">{error}</p>}
+
+        {status === "idle" && (
+          <p className="empty">
+            Ajukan pertanyaan untuk melihat jawaban beserta entri yang dipakai.
+          </p>
+        )}
+
+        {status === "done" && result && (
+          <>
+            <section className="answer-card">
+              <h2>Jawaban</h2>
+              <p className="answer-text">{result.answer || "Tidak ada jawaban."}</p>
+              {result.error && <p className="error">Retrieval: {result.error}</p>}
+              {result.citations.length > 0 && (
+                <div className="citations">
+                  {result.citations.map((citation) => (
+                    <button
+                      key={citation.entry_id}
+                      type="button"
+                      className="citation"
+                      onClick={() => onSelect(citation.entry_id)}
+                    >
+                      {citation.title}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="result-block">
+              <h3>Entri hasil retrieval</h3>
+              {result.retrieved.length === 0 ? (
+                <p className="empty">Mode closed-book tidak memakai retrieval.</p>
+              ) : (
+                <ol className="retrieved">
+                  {result.retrieved.map((entry) => (
+                    <li key={entry.entry_id}>
+                      <span className="rank">#{entry.rank}</span>
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => onSelect(entry.entry_id)}
+                      >
+                        {entry.title}
+                      </button>
+                      <span className="entry-cats">{entry.entry_id}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+
+            <section className="result-block">
+              <h3>Waktu</h3>
+              <div className="timings">
+                {Object.entries(result.timings).map(([key, value]) => (
+                  <span key={key}>
+                    {key.replace(/_s$/, "")}: {seconds(value)}
+                  </span>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

@@ -1,12 +1,20 @@
 from __future__ import annotations
 
+import json
+import time
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 from qdrant_client import QdrantClient
 
-from scripts import config
+from scripts import config, generate, retrieval
+from scripts import evaluate as evaluation
 from scripts.graph import run_query
 from scripts.vector import search
+
+METHOD_PATTERN = "^(vector|graph|bm25|hybrid)$"
+MODE_PATTERN = "^(rag|closed-book)$"
 
 app = FastAPI(title="Dune Lore Retrieval", version="0.1.0")
 
@@ -76,6 +84,57 @@ class CategorySummary(BaseModel):
 class EntryList(BaseModel):
     total: int
     entries: list[EntrySummary]
+
+
+class AskRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=500)
+    method: str = Field(default="hybrid", pattern=METHOD_PATTERN)
+    mode: str = Field(default="rag", pattern=MODE_PATTERN)
+    top_k: int = Field(default=10, ge=1, le=20)
+    depth: int = Field(default=2, ge=1, le=3)
+    rerank: bool | None = None
+
+
+class RetrievedEntry(BaseModel):
+    rank: int
+    entry_id: str
+    title: str
+
+
+class AskResponse(BaseModel):
+    query: str
+    method: str
+    mode: str
+    answer: str
+    citations: list[RetrievedEntry]
+    retrieved: list[RetrievedEntry]
+    timings: dict[str, float]
+    error: str | None = None
+
+
+class AskGoldQuery(BaseModel):
+    qid: str
+    question: str
+    hops: str
+    type: str
+
+
+class EvaluateRequest(BaseModel):
+    method: str = Field(default="hybrid", pattern=METHOD_PATTERN)
+    limit: int = Field(default=10, ge=1, le=94)
+    hop: int | None = Field(default=None, ge=1, le=3)
+    depth: int = Field(default=2, ge=1, le=3)
+    rerank: bool | None = None
+    generate: bool = False
+    judge: bool = False
+
+
+class EvaluateResponse(BaseModel):
+    method: str
+    queries: int
+    summary: dict
+    records: list[dict]
+    output: str
 
 
 ENTRY_QUERY = """
@@ -181,6 +240,108 @@ def search_endpoint(payload: SearchRequest) -> SearchResponse:
     except Exception as exc:  # noqa: BLE001 - Qdrant atau model bisa gagal kapan saja
         raise HTTPException(status_code=503, detail=f"Pencarian gagal: {exc}") from exc
     return SearchResponse(query=payload.query, hits=hits)
+
+
+def _retrieved_rows(retrieved: dict | None) -> list[RetrievedEntry]:
+    return [
+        RetrievedEntry(rank=row["rank"], entry_id=row["entry_id"], title=row["title"])
+        for row in (retrieved or {}).get("results", [])
+    ]
+
+
+@app.post("/api/ask", response_model=AskResponse)
+def ask_endpoint(payload: AskRequest) -> AskResponse:
+    retrieved = None
+    if payload.mode == "rag":
+        try:
+            retrieved = retrieval.retrieve(
+                payload.query,
+                method=payload.method,
+                top_k=payload.top_k,
+                depth=payload.depth,
+                rerank=payload.rerank,
+            )
+        except Exception as exc:  # noqa: BLE001 - Qdrant atau Neo4j bisa mati kapan saja
+            raise HTTPException(status_code=503, detail=f"Retrieval gagal: {exc}") from exc
+
+    try:
+        result = generate.answer(
+            payload.query,
+            method=payload.method,
+            mode=payload.mode,
+            top_k=payload.top_k,
+            depth=payload.depth,
+            rerank=payload.rerank,
+            retrieved=retrieved,
+        )
+    except Exception as exc:  # noqa: BLE001 - endpoint LLM bisa menolak atau mati
+        raise HTTPException(status_code=503, detail=f"Jawaban gagal dibuat: {exc}") from exc
+
+    rows = _retrieved_rows(retrieved)
+    by_id = {row.entry_id: row for row in rows}
+    citations = [
+        by_id.get(entry_id, RetrievedEntry(rank=0, entry_id=entry_id, title=entry_id))
+        for entry_id in result.get("citations", [])
+    ]
+    return AskResponse(
+        query=payload.query,
+        method=payload.method,
+        mode=payload.mode,
+        answer=result.get("answer", ""),
+        citations=citations,
+        retrieved=rows,
+        timings=result.get("timings", {}),
+        error=result.get("error"),
+    )
+
+
+@app.get("/api/gold/queries", response_model=list[AskGoldQuery])
+def gold_queries_endpoint() -> list[AskGoldQuery]:
+    try:
+        rows = evaluation.read_queries()
+    except SystemExit as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return [
+        AskGoldQuery(
+            qid=row["qid"],
+            question=row["question"],
+            hops=str(row.get("hops", "")),
+            type=row.get("type", ""),
+        )
+        for row in rows
+    ]
+
+
+@app.post("/api/evaluate", response_model=EvaluateResponse)
+def evaluate_endpoint(payload: EvaluateRequest) -> EvaluateResponse:
+    output = f"ui-{payload.method}-{int(time.time() * 1000)}.jsonl"
+    try:
+        report = evaluation.evaluate(
+            method=payload.method,
+            limit=payload.limit,
+            hop=payload.hop,
+            depth=payload.depth,
+            rerank=payload.rerank,
+            generate_answers=payload.generate,
+            judge=payload.judge,
+            output=output,
+        )
+    except SystemExit as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - retrieval atau LLM bisa gagal kapan saja
+        raise HTTPException(status_code=503, detail=f"Evaluasi gagal: {exc}") from exc
+
+    path = Path(report["output"])
+    records = [
+        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
+    ]
+    return EvaluateResponse(
+        method=report["method"],
+        queries=report["queries"],
+        summary=report["summary"],
+        records=records,
+        output=str(path),
+    )
 
 
 @app.get("/api/entry/{entry_id}", response_model=EntryDetail)

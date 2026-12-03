@@ -556,3 +556,30 @@ Menambahkan tab "Jelajah" yang menampilkan daftar entri dari Neo4j tanpa perlu q
 
 **File yang diubah:**
 - `api/main.py`, `web/src/Browse.jsx`, `web/src/EntryDetail.jsx`, `web/src/styles.css`, `tests/test_api.py`, `tests/test_integration.py`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 07:10 - Tab Tanya dan Evaluasi di UI
+
+**Commit:** belum di-commit (saran pesan: `feat(ui): add ask and evaluation tabs`)
+
+**Deskripsi:**
+Menambahkan dua tab baru. "Tanya" memanggil `generate.answer` lewat `POST /api/ask`: retrieval dijalankan lebih dulu supaya UI bisa menampilkan judul entri, lalu jawaban, sitasi, entri hasil retrieval, dan timings. "Evaluasi" memanggil `evaluate.evaluate` lewat `POST /api/evaluate` dan menampilkan ringkasan metrik, tabel per hop, dan tabel per query. `GET /api/gold/queries` mengisi picker pertanyaan tanpa membocorkan gold answer.
+
+**Catatan:**
+- Evaluasi di UI sinkron dan dibatasi `limit` 1..94. Evaluasi penuh tetap lewat CLI.
+- Satu metode per run, belum ada tombol bandingkan semua metode.
+- `judge` default mati karena butuh model kedua; `generate` default hidup.
+- Mode closed-book tidak memanggil retrieval sama sekali, jadi daftar entri kosong.
+- Hasil evaluasi ditulis ke `results/ui-<method>-<timestamp>.jsonl`; endpoint membaca balik file itu untuk tabel per query.
+- Gold answer hanya ditampilkan di tab Evaluasi, tidak di tab Tanya.
+
+**Hasil:**
+- Unit test: 93 lulus, 5 integration skip (6 test API baru).
+- `npm run build` sukses (34 modul, 242 kB JS, 75,5 kB gzip).
+- Uji live belum dilakukan: Qdrant dan Neo4j tidak berjalan di mesin ini; Ollama hidup.
+
+**Temuan:**
+- `evaluate.read_queries` memakai `SystemExit`, jadi endpoint menangkapnya dan membalas 400/503 alih-alih membiarkan proses mati.
+- `judge_answer` menolak jalan kalau `RAGAS_JUDGE_MODEL` sama dengan `LLM_MODEL`; konfigurasi default sudah berbeda (`qwen2.5:7b-instruct` vs `qwen3:8b`).
+
+**File yang diubah:**
+- `api/main.py`, `web/src/Ask.jsx` (baru), `web/src/Evaluate.jsx` (baru), `web/src/App.jsx`, `web/src/styles.css`, `tests/test_api.py`, `README.md`, `docs/PROGRESS.md`

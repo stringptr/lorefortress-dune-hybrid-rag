@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 
+import Ask from "./Ask.jsx";
 import Browse from "./Browse.jsx";
 import EntryDetail from "./EntryDetail.jsx";
+import Evaluate from "./Evaluate.jsx";
 
 function formatScore(hit) {
   return typeof hit.rerank_score === "number" ? hit.rerank_score.toFixed(4) : hit.score.toFixed(4);
@@ -57,7 +59,7 @@ export default function App() {
       <header>
         <h1>Dune Lore Retrieval</h1>
         <p className="sub">
-          Passage hasil retrieval vektor dari Lore Fortress. Jawaban generatif belum aktif.
+          Cari passage, tanya dengan konteks, jelajahi entri, dan evaluasi retrieval terhadap gold set.
         </p>
         {health && (
           <p className={health.ok ? "health ok" : "health bad"}>
@@ -77,10 +79,24 @@ export default function App() {
           </button>
           <button
             type="button"
+            className={view === "ask" ? "tab active" : "tab"}
+            onClick={() => setView("ask")}
+          >
+            Tanya
+          </button>
+          <button
+            type="button"
             className={view === "browse" ? "tab active" : "tab"}
             onClick={() => setView("browse")}
           >
             Jelajah
+          </button>
+          <button
+            type="button"
+            className={view === "evaluate" ? "tab active" : "tab"}
+            onClick={() => setView("evaluate")}
+          >
+            Evaluasi
           </button>
         </nav>
       </header>
@@ -93,7 +109,7 @@ export default function App() {
         />
       )}
 
-      {view === "search" ? (
+      {view === "search" && (
         <div className="layout">
           <aside>
             <form onSubmit={handleSubmit}>
@@ -170,9 +186,19 @@ export default function App() {
             </ol>
           </main>
         </div>
-      ) : (
+      )}
+
+      {view === "ask" && <Ask onSelect={setSelected} />}
+
+      {view === "browse" && (
         <div className="browse">
           <Browse onSelect={setSelected} />
+        </div>
+      )}
+
+      {view === "evaluate" && (
+        <div className="browse">
+          <Evaluate onSelect={setSelected} />
         </div>
       )}
     </div>
