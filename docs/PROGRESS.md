@@ -494,3 +494,20 @@ raw_preview "" tidak bisa membedakan "server mengirim konten kosong" vs "thinkin
 
 **File yang diubah:**
 - `scripts/llm.py`, `scripts/config.py`, `tests/test_llm_schema.py`, `.env.example`, `README.md`
+
+## 2026-12-03 - 21:08 - Budget output enrich 1024 -> 3000 token
+
+**Commit:** 720539f
+
+**Deskripsi:**
+Diagnosa cache memperlihatkan 56/64 halaman gagal dengan finish_reason=length tepat di 1024 token: model menulis JSON pretty-print dengan evidence kalimat verbatim sehingga kehabisan budget di tengah array. max_tokens naik ke 3000 (muat di context 8192 dengan prompt ~3k token) dan prompt meminta JSON kompak tanpa indentasi.
+
+**Catatan:**
+- Prasyarat: OLLAMA_CONTEXT_LENGTH=8192 harus aktif di container (cek `podman compose exec ollama sh -c 'echo $OLLAMA_CONTEXT_LENGTH'`); dengan ctx 4096, max_tokens 3000 membuat prompt ikut terpotong.
+- Qwen2.5-1.5B terbukti menghasilkan relasi berkualitas di 8 halaman yang sempat selesai.
+
+**Hasil:**
+- Unit test: 90 lulus, 3 integration skip.
+
+**File yang diubah:**
+- `scripts/llm.py`
