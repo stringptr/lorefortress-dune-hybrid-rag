@@ -59,8 +59,12 @@ def _request(client: OpenAI, messages: list[dict], max_tokens: int):
     raise RuntimeError("LLM endpoint rejected every request variant")
 
 
-def extract_relations(client: OpenAI, messages: list[dict], attempts: int = 2) -> dict:
-    """One page of relations; retries when thinking consumed the response budget."""
+def extract_relations(client: OpenAI, messages: list[dict], attempts: int = 2) -> tuple[dict, str]:
+    """One page of relations; retries when thinking consumed the response budget.
+
+    Returns (payload, raw) so callers can diagnose empty or unparseable output.
+    """
+    raw = ""
     for _ in range(attempts):
         raw = _strip_think(_request(client, messages, max_tokens=1024).choices[0].message.content)
         payload: dict = {}
@@ -72,8 +76,8 @@ def extract_relations(client: OpenAI, messages: list[dict], attempts: int = 2) -
             except json.JSONDecodeError:
                 pass
         if raw:
-            return payload
-    return {}
+            return payload, raw
+    return {}, raw
 
 
 def validate_relations(payload: dict, body_text: str) -> tuple[list[dict], list[dict]]:
@@ -134,9 +138,11 @@ def enrich(limit: int | None = None, force: bool = False) -> dict:
             continue
 
         messages = build_messages(entry)
-        payload = extract_relations(client, messages)
+        payload, raw = extract_relations(client, messages)
 
         valid, rejected = validate_relations(payload, entry["body_text"])
+        if not valid and not any("raw_preview" in r for r in rejected):
+            rejected.append({"reason": "empty or unparseable model output", "raw_preview": raw[:300]})
         total_valid += len(valid)
         total_rejected += len(rejected)
         path.write_text(
