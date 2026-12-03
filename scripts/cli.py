@@ -108,6 +108,7 @@ def main(argv: list[str] | None = None) -> None:
 
     sub.add_parser("stats", help="print corpus, graph, and vector counts", parents=[common])
     sub.add_parser("verify", help="run the canned end-to-end checks", parents=[common])
+    sub.add_parser("compare", help="side-by-side table of results/*.summary.json", parents=[common])
 
     gold_p = sub.add_parser("gold", help="build the gold query set with LLM annotators", parents=[common])
     gold_sub = gold_p.add_subparsers(dest="gold_command", required=True)
@@ -190,6 +191,8 @@ def main(argv: list[str] | None = None) -> None:
         _print(_run_bench(args))
     elif args.command == "stats":
         _print(stats.stats())
+    elif args.command == "compare":
+        _print(evaluate.compare_results())
     elif args.command == "verify":
         _print(verify())
     elif args.command == "gold":

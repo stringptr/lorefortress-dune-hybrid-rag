@@ -69,8 +69,24 @@ class StubClient:
 def test_judge_parses_json(monkeypatch):
     monkeypatch.setattr(evaluate.config, "RAGAS_JUDGE_MODEL", "judge-model")
     client = StubClient('{"correct": true, "reason": "same person"}')
-    verdict = evaluate.judge_answer("Who?", "Paul", "Paul Atreides", client=client)
+    verdict = evaluate.judge_answer("Who?", "Muad'Dib", "Usul", client=client)
     assert verdict == {"correct": True, "reason": "same person"}
+    assert len(client.calls) == 1
+
+
+def test_gold_contained_accepts_qualifiers_not_partials():
+    assert evaluate.gold_contained("Canopus system", "Canopus") is True
+    assert evaluate.gold_contained("St. Alia of the Knife",
+                                   "Saint Alia of the Knife; Regent of the Atreides Empire") is False
+    assert evaluate.gold_contained("something else", "") is False
+
+
+def test_judge_auto_accepts_contained_gold_without_llm(monkeypatch):
+    monkeypatch.setattr(evaluate.config, "RAGAS_JUDGE_MODEL", "judge-model")
+    client = StubClient('{"correct": false}')
+    verdict = evaluate.judge_answer("In which system is Arrakis?", "Canopus", "Canopus system", client=client)
+    assert verdict["correct"] is True
+    assert client.calls == []
 
 
 def test_evaluate_writes_jsonl_and_summary(tmp_path, monkeypatch):
@@ -103,3 +119,15 @@ def test_evaluate_requires_gold_file(tmp_path, monkeypatch):
     monkeypatch.setattr(evaluate.config, "GOLD", tmp_path)
     with pytest.raises(SystemExit):
         evaluate.evaluate()
+
+
+def test_compare_results_reads_summaries(tmp_path, monkeypatch):
+    monkeypatch.setattr(evaluate.config, "RESULTS", tmp_path)
+    (tmp_path / "bm25.summary.json").write_text(
+        '{"method": "bm25", "queries": 2, "recall@3": 0.5, "mrr": 0.75}', encoding="utf-8"
+    )
+    (tmp_path / "bench_traverse.json").write_text("{}", encoding="utf-8")
+    rows = evaluate.compare_results()
+    assert len(rows) == 1
+    assert rows[0]["file"] == "bm25.summary.json"
+    assert rows[0]["mrr"] == 0.75

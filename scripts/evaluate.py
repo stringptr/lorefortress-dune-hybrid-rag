@@ -146,12 +146,47 @@ def write_results(name: str, rows: list[dict]) -> Path:
     return path
 
 
+def compare_results() -> list[dict]:
+    """Side-by-side table of every results/*.summary.json for the report."""
+    rows = []
+    for path in sorted(config.RESULTS.glob("*.summary.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        rows.append(
+            {
+                "file": path.name,
+                "method": data.get("method", "?"),
+                "queries": data.get("queries", 0),
+                "recall@3": data.get("recall@3"),
+                "recall@5": data.get("recall@5"),
+                "recall@10": data.get("recall@10"),
+                "mrr": data.get("mrr"),
+                "em": data.get("em"),
+                "f1": data.get("f1"),
+                "judge": data.get("judge_accuracy"),
+                "latency_p50_s": data.get("latency_p50_s"),
+            }
+        )
+    return rows
+
+
 def _parse_json(raw: str | None) -> dict:
     try:
         payload = json.loads(raw or "{}")
         return payload if isinstance(payload, dict) else {}
     except json.JSONDecodeError:
         return {}
+
+
+def gold_contained(predicted: str, gold: str) -> bool:
+    """Deterministic acceptance: every normalized gold token appears in the prediction.
+
+    Sidesteps weak judges that contradict their own instructions on trivial matches
+    ("Canopus system" for gold "Canopus").
+    """
+    gold_tokens = set(normalize_answer(gold).split())
+    if not gold_tokens:
+        return False
+    return gold_tokens <= set(normalize_answer(predicted).split())
 
 
 def judge_answer(
@@ -161,6 +196,8 @@ def judge_answer(
     client: OpenAI | None = None,
     model: str | None = None,
 ) -> dict:
+    if gold_contained(predicted, gold):
+        return {"correct": True, "reason": "gold answer contained in prediction"}
     model = model or config.RAGAS_JUDGE_MODEL
     if model == config.LLM_MODEL:
         raise SystemExit("RAGAS_JUDGE_MODEL must differ from LLM_MODEL")
