@@ -16,11 +16,11 @@ Return JSON only, shaped {{"relations": [{{"subject": str, "relation": str, "obj
 Rules:
 - subject and object are named entities (people, houses, planets, events, factions, things).
 - relation MUST be one of: {relations}
-- evidence MUST be a verbatim sentence copied from the entry text.
+- evidence MUST be ONE verbatim sentence copied from the entry text, at most 200 characters.
 - confidence is 0.0-1.0; omit anything you cannot support with evidence.
 - Keep relations explicit: no invented facts, no transitive guesses.
 - Use compact JSON with no indentation or extra whitespace.
-- Return at most 30 relations. Use an empty list when nothing is supported."""
+- Return at most 15 relations. Use an empty list when nothing is supported."""
 
 
 def _clean(text: str) -> str:
@@ -74,6 +74,18 @@ def _response_diag(response) -> dict:
     }
 
 
+def _salvage_truncated(raw: str) -> dict:
+    """Close a length-cut relations array at its last complete object."""
+    cut = raw.rfind("}")
+    if cut <= 0 or '"relations"' not in raw[:cut]:
+        return {}
+    try:
+        parsed = json.loads(raw[: cut + 1] + "]}")
+    except json.JSONDecodeError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
 def extract_relations(client: OpenAI, messages: list[dict], attempts: int = 2) -> tuple[dict, dict]:
     """One page of relations; retries when thinking consumed the response budget.
 
@@ -92,6 +104,8 @@ def extract_relations(client: OpenAI, messages: list[dict], attempts: int = 2) -
                     payload = parsed
             except json.JSONDecodeError:
                 pass
+            if not payload.get("relations") and diag.get("finish_reason") == "length":
+                payload = _salvage_truncated(raw)
         if raw:
             return payload, diag
     return {}, diag

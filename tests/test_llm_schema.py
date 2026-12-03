@@ -80,6 +80,34 @@ def test_extract_relations_falls_back_when_think_rejected():
     assert [("extra_body" in c) for c in server.calls] == [True, False]
 
 
+class LengthyCompletion(FakeCompletion):
+    """Fake client whose responses always end with finish_reason=length."""
+
+    def _create(self, **kwargs):
+        self.calls.append(kwargs)
+        content = self.contents[min(len(self.calls) - 1, len(self.contents) - 1)]
+        choice = SimpleNamespace(message=SimpleNamespace(content=content), finish_reason="length")
+        return SimpleNamespace(choices=[choice], usage=SimpleNamespace(completion_tokens=3000))
+
+
+def test_extract_relations_salvages_a_truncated_array():
+    import json as _json
+
+    relations = _relations_payload()["relations"]
+    truncated = '{"relations": [' + ",".join(_json.dumps(r) for r in relations)
+    truncated += ', {"subject": "X", "relation": "ALLY'
+    client = LengthyCompletion([truncated])
+    payload, diag = llm.extract_relations(client, [{"role": "user", "content": "x"}])
+    assert payload["relations"] == relations
+    assert diag["finish_reason"] == "length"
+
+
+def test_extract_relations_rejects_truncated_garbage():
+    client = LengthyCompletion(['{"relations": [{"subje'])
+    payload, diag = llm.extract_relations(client, [{"role": "user", "content": "x"}])
+    assert payload == {} and diag["finish_reason"] == "length"
+
+
 def test_valid_relation_requires_verbatim_evidence():
     payload = {
         "relations": [
