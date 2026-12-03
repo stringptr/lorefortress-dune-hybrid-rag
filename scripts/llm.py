@@ -28,9 +28,52 @@ def _clean(text: str) -> str:
 
 def build_messages(entry: dict) -> list[dict]:
     system = SYSTEM_PROMPT.format(relations=", ".join(relations.LLM_RELATIONS))
-    text = entry["body_text"][:12000]
+    text = entry["body_text"][:9000]
     user = f"Entry: {entry['title']}\nURL: {entry['url']}\n\nText:\n{text}"
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+
+
+THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
+
+
+def _strip_think(text: str | None) -> str:
+    text = (text or "").strip()
+    # A budget-cut response ends inside <think> with no closing tag; the whole content is reasoning.
+    if text.startswith("<think>") and "</think>" not in text:
+        return ""
+    return THINK_RE.sub("", text).strip()
+
+
+def _request(client: OpenAI, messages: list[dict], max_tokens: int):
+    for kwargs in (
+        {"response_format": {"type": "json_object"}, "extra_body": {"think": False}},
+        {"response_format": {"type": "json_object"}},
+        {},
+    ):
+        try:
+            return client.chat.completions.create(
+                model=config.LLM_MODEL, messages=messages, temperature=0, max_tokens=max_tokens, **kwargs
+            )
+        except Exception:  # noqa: BLE001 - older servers reject response_format/think
+            continue
+    raise RuntimeError("LLM endpoint rejected every request variant")
+
+
+def extract_relations(client: OpenAI, messages: list[dict], attempts: int = 2) -> dict:
+    """One page of relations; retries when thinking consumed the response budget."""
+    for _ in range(attempts):
+        raw = _strip_think(_request(client, messages, max_tokens=1024).choices[0].message.content)
+        payload: dict = {}
+        if raw:
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict):
+                    payload = parsed
+            except json.JSONDecodeError:
+                pass
+        if raw:
+            return payload
+    return {}
 
 
 def validate_relations(payload: dict, body_text: str) -> tuple[list[dict], list[dict]]:
@@ -91,23 +134,7 @@ def enrich(limit: int | None = None, force: bool = False) -> dict:
             continue
 
         messages = build_messages(entry)
-        try:
-            response = client.chat.completions.create(
-                model=config.LLM_MODEL,
-                messages=messages,
-                temperature=0,
-                response_format={"type": "json_object"},
-            )
-        except Exception:  # noqa: BLE001 - some OpenAI-compatible servers reject response_format
-            response = client.chat.completions.create(
-                model=config.LLM_MODEL, messages=messages, temperature=0
-            )
-
-        raw = response.choices[0].message.content or "{}"
-        try:
-            payload = json.loads(raw)
-        except json.JSONDecodeError:
-            payload = {}
+        payload = extract_relations(client, messages)
 
         valid, rejected = validate_relations(payload, entry["body_text"])
         total_valid += len(valid)
