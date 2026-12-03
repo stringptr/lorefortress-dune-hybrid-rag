@@ -406,3 +406,24 @@ Regenerate dengan `LLM_MODEL=qwen2.5:1.5b` (non-thinking) menyelesaikan masalah 
 **File yang diubah:**
 - `scripts/evaluate.py`, `scripts/generate.py`, `scripts/retrieval.py`, `scripts/cli.py`
 - `tests/test_generate.py`, `tests/test_retrieval.py`, `README.md`
+
+## 2026-12-03 - 17:57 - Pre-check deterministik judge dan command compare
+
+**Commit:** b5485e0
+
+**Deskripsi:**
+Rerun hybrid dengan judge terkalibrasi membuktikan perubahan diterapkan (2 verdict flip; generator answers 100% identik karena temp 0), tetapi judge hf Qwen3-4B masih menyalahi instruksinya sendiri pada kasus match trivial - "Canopus system" vs gold "Canopus" padahal contoh itu ada harfiah di prompt. Solusi: `gold_contained` menerima jawaban secara deterministik bila semua token gold ternormalisasi ada di prediksi, sehingga hanya kasus sisanya yang diadili LLM. Ditambah `hybridrag compare` yang merangkum semua `results/*.summary.json` jadi satu tabel.
+
+**Catatan:**
+- Parsial gold multi-bagian tetap tidak auto-accept ("St. Alia of the Knife" vs 2 gelar).
+- Angka EM/F1 identik dengan run sebelumnya karena prompt generator tidak berubah.
+
+**Hasil:**
+- Unit test: 86 lulus, 3 integration skip (4 test baru).
+
+**Temuan:**
+- Kelemahan judge kecil pada instruksi eksplisit dicatat sebagai limitation laporan; pre-check menutup kasus paling jelas.
+
+**File yang diubah:**
+- `scripts/evaluate.py`, `scripts/cli.py`, `tests/test_evaluate.py`
+- `results/hybrid.jsonl`, `results/hybrid.summary.json`
