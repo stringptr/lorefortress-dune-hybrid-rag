@@ -5,6 +5,8 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
+from neo4j import GraphDatabase
+from openai import OpenAI
 from pydantic import BaseModel, Field
 from qdrant_client import QdrantClient
 
@@ -101,6 +103,12 @@ class RetrievedEntry(BaseModel):
     title: str
 
 
+class ContextChunk(BaseModel):
+    entry_id: str
+    section: str
+    text: str
+
+
 class AskResponse(BaseModel):
     query: str
     method: str
@@ -108,6 +116,7 @@ class AskResponse(BaseModel):
     answer: str
     citations: list[RetrievedEntry]
     retrieved: list[RetrievedEntry]
+    contexts: list[ContextChunk]
     timings: dict[str, float]
     error: str | None = None
 
@@ -219,17 +228,61 @@ def list_entries(q: str = "", category: str = "", limit: int = 60, offset: int =
     return {"total": total, "entries": entries}
 
 
+def check_qdrant() -> dict:
+    try:
+        client = QdrantClient(url=config.QDRANT_URL, timeout=2.0)
+        return {
+            "ok": True,
+            "points": client.count(config.QDRANT_COLLECTION).count,
+            "collection": config.QDRANT_COLLECTION,
+        }
+    except Exception as exc:  # noqa: BLE001 - status service
+        return {"ok": False, "error": str(exc), "collection": config.QDRANT_COLLECTION}
+
+
+def check_neo4j() -> dict:
+    driver = GraphDatabase.driver(
+        config.NEO4J_URI,
+        auth=(config.NEO4J_USER, config.NEO4J_PASSWORD),
+        connection_timeout=2.0,
+        connection_acquisition_timeout=2.0,
+    )
+    try:
+        with driver.session() as session:
+            session.run("RETURN 1 AS ok").consume()
+        return {"ok": True}
+    except Exception as exc:  # noqa: BLE001 - status service
+        return {"ok": False, "error": str(exc)}
+    finally:
+        driver.close()
+
+
+def check_llm() -> dict:
+    try:
+        client = OpenAI(
+            base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY, timeout=2.0
+        )
+        client.models.list()
+        return {"ok": True, "model": config.LLM_MODEL}
+    except Exception as exc:  # noqa: BLE001 - status service
+        return {"ok": False, "error": str(exc), "model": config.LLM_MODEL}
+
+
 @app.get("/api/health")
 def health() -> dict:
-    try:
-        count = QdrantClient(url=config.QDRANT_URL).count(config.QDRANT_COLLECTION).count
-    except Exception as exc:  # noqa: BLE001 - status service, bukan traceback
-        return {"ok": False, "error": str(exc), "collection": config.QDRANT_COLLECTION}
+    services = {
+        "qdrant": check_qdrant(),
+        "neo4j": check_neo4j(),
+        "llm": check_llm(),
+    }
+    qdrant = services["qdrant"]
     return {
-        "ok": True,
-        "points": count,
-        "collection": config.QDRANT_COLLECTION,
+        "ok": all(service["ok"] for service in services.values()),
+        "points": qdrant.get("points"),
+        "collection": qdrant.get("collection", config.QDRANT_COLLECTION),
         "model": config.EMBED_MODEL,
+        "error": qdrant.get("error"),
+        "services": services,
     }
 
 
@@ -290,6 +343,7 @@ def ask_endpoint(payload: AskRequest) -> AskResponse:
         answer=result.get("answer", ""),
         citations=citations,
         retrieved=rows,
+        contexts=result.get("contexts", []),
         timings=result.get("timings", {}),
         error=result.get("error"),
     )

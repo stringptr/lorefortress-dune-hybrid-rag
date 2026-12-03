@@ -710,3 +710,94 @@ table.eval th {
   font-size: 0.72rem;
   color: var(--muted);
 }
+
+.health-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.status {
+  font-size: 0.78rem;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.08rem 0.55rem;
+}
+
+.status.ok {
+  color: #8fbf8f;
+  border-color: #3d5a3d;
+}
+
+.status.bad {
+  color: var(--danger);
+  border-color: #5a3a36;
+}
+
+.health-note {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.secondary {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.secondary:hover {
+  border-color: var(--accent);
+}
+
+.contexts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.context {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem;
+}
+
+.context summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.context[open] summary {
+  margin-bottom: 0.4rem;
+}
+
+.context-entry {
+  font-size: 0.85rem;
+}
+
+.contexts .text {
+  max-height: 12rem;
+}
+
+.downloads {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.row-click {
+  cursor: pointer;
+}
+
+.row-click:hover td {
+  background: rgba(201, 162, 39, 0.06);
+}
+
+.row-click.active td {
+  background: rgba(201, 162, 39, 0.1);
+}

@@ -150,6 +150,7 @@ RETRIEVED = {
 ANSWERED = {
     "answer": "Arrakis is a desert planet (Arrakis).",
     "citations": ["arrakis"],
+    "contexts": [{"entry_id": "arrakis", "section": "lead", "text": "Desert planet."}],
     "timings": {"llm_s": 0.2},
 }
 
@@ -167,6 +168,22 @@ def test_ask_returns_answer_with_titles(monkeypatch):
         {"rank": 1, "entry_id": "arrakis", "title": "Arrakis"}
     ]
     assert body["retrieved"][0]["title"] == "Arrakis"
+    assert body["contexts"][0]["text"] == "Desert planet."
+
+
+def test_health_reports_each_service(monkeypatch):
+    monkeypatch.setattr(main, "check_qdrant", lambda: {"ok": True, "points": 10, "collection": "chunks"})
+    monkeypatch.setattr(main, "check_neo4j", lambda: {"ok": False, "error": "bolt down"})
+    monkeypatch.setattr(main, "check_llm", lambda: {"ok": True, "model": "qwen"})
+
+    response = client.get("/api/health")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is False
+    assert body["points"] == 10
+    assert body["services"]["neo4j"]["error"] == "bolt down"
+    assert body["services"]["llm"]["ok"] is True
 
 
 def test_ask_closed_book_skips_retrieval(monkeypatch):

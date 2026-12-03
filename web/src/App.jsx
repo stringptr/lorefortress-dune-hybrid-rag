@@ -9,23 +9,43 @@ function formatScore(hit) {
   return typeof hit.rerank_score === "number" ? hit.rerank_score.toFixed(4) : hit.score.toFixed(4);
 }
 
+const TABS = ["search", "ask", "browse", "evaluate"];
+const initialParams = new URLSearchParams(window.location.search);
+const initialTab = TABS.includes(initialParams.get("tab")) ? initialParams.get("tab") : "search";
+
 export default function App() {
   const [health, setHealth] = useState(null);
-  const [view, setView] = useState("search");
-  const [query, setQuery] = useState("");
+  const [view, setView] = useState(initialTab);
+  const [query, setQuery] = useState(initialParams.get("q") ?? "");
   const [topK, setTopK] = useState(5);
   const [rerank, setRerank] = useState(false);
   const [status, setStatus] = useState("idle");
   const [hits, setHits] = useState([]);
   const [error, setError] = useState(null);
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState(initialParams.get("entry") || null);
 
   useEffect(() => {
     fetch("/api/health")
       .then((response) => response.json())
       .then(setHealth)
-      .catch(() => setHealth({ ok: false, error: "API tidak bisa dihubungi" }));
+      .catch(() => setHealth({ ok: false, error: "API tidak bisa dihubungi", services: {} }));
   }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (view === "search") params.delete("tab");
+    else params.set("tab", view);
+    if (query.trim()) params.set("q", query);
+    else params.delete("q");
+    if (selected) params.set("entry", selected);
+    else params.delete("entry");
+    const search = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`,
+    );
+  }, [view, query, selected]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -62,11 +82,25 @@ export default function App() {
           Cari passage, tanya dengan konteks, jelajahi entri, dan evaluasi retrieval terhadap gold set.
         </p>
         {health && (
-          <p className={health.ok ? "health ok" : "health bad"}>
-            {health.ok
-              ? `${health.points} chunk di koleksi ${health.collection}`
-              : `Qdrant tidak terjangkau: ${health.error}`}
-          </p>
+          <div className="health-row">
+            {Object.keys(health.services ?? {}).length === 0 && (
+              <span className="status bad">API gagal</span>
+            )}
+            {Object.entries(health.services ?? {}).map(([name, service]) => (
+              <span
+                key={name}
+                className={service.ok ? "status ok" : "status bad"}
+                title={service.error ?? ""}
+              >
+                {name}: {service.ok ? "ok" : "gagal"}
+              </span>
+            ))}
+            {health.services?.qdrant?.ok && (
+              <span className="health-note">
+                {health.points} chunk di {health.collection}
+              </span>
+            )}
+          </div>
         )}
 
         <nav className="tabs">
@@ -188,7 +222,9 @@ export default function App() {
         </div>
       )}
 
-      {view === "ask" && <Ask onSelect={setSelected} />}
+      {view === "ask" && (
+        <Ask onSelect={setSelected} query={query} setQuery={setQuery} />
+      )}
 
       {view === "browse" && (
         <div className="browse">

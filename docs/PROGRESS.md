@@ -583,3 +583,31 @@ Menambahkan dua tab baru. "Tanya" memanggil `generate.answer` lewat `POST /api/a
 
 **File yang diubah:**
 - `api/main.py`, `web/src/Ask.jsx` (baru), `web/src/Evaluate.jsx` (baru), `web/src/App.jsx`, `web/src/styles.css`, `tests/test_api.py`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 07:32 - Perbandingan metode, unduhan, konteks, dan state URL
+
+**Commit:** belum di-commit (saran pesan: `feat(ui): compare methods, download results, and persist state`)
+
+**Deskripsi:**
+Menambah empat hal. Tab Evaluasi punya tombol "Bandingkan metode" yang menjalankan vector, graph, bm25, dan hybrid dengan parameter sama secara retrieval-only, lalu menampilkan R@3, R@5, R@10, MRR, dan p50; klik satu baris memuat detail per query metode itu. Hasil evaluasi bisa diunduh sebagai JSON (summary + records) atau CSV (satu baris per query). Tab Tanya menampilkan chunk konteks yang dipakai generator. Tab aktif, pertanyaan, dan entri terpilih disimpan di URL. `/api/health` sekarang memeriksa Qdrant, Neo4j, dan endpoint LLM secara terpisah.
+
+**Catatan:**
+- Perbandingan memakai `POST /api/evaluate` yang sudah ada, dipanggil empat kali berurutan dengan `generate` dan `judge` dipaksa mati. Tidak ada endpoint baru.
+- Unduhan dibuat di browser dari respons evaluasi, jadi tidak perlu endpoint file dan tidak ada path traversal.
+- `generate.generate` sekarang menyertakan `text` di `contexts`; `/api/ask` meneruskannya sebagai `contexts`.
+- State URL memakai `history.replaceState` supaya tidak menumpuk riwayat, dan parameter lain dipertahankan.
+- Health memakai timeout 2 detik per layanan. `ok` benar hanya kalau ketiganya hidup; `points` dan `error` Qdrant tetap ada untuk kompatibilitas.
+- `Ask` memakai state pertanyaan milik `App`, jadi pindah tab tidak menghapus pertanyaan.
+
+**Hasil:**
+- Unit test: 94 lulus, 5 integration skip (satu test health dan satu assertion konteks).
+- `npm run build` sukses (245,8 kB JS, 76,6 kB gzip).
+- `/api/health` live: Qdrant dan Neo4j gagal, LLM hidup, total sekitar 1,6 detik.
+- Uji UI di browser belum dilakukan karena Qdrant dan Neo4j tidak berjalan.
+
+**Temuan:**
+- `models.list()` hanya membuktikan endpoint LLM hidup, bukan model sudah di-pull. Default `qwen2.5:7b-instruct` tidak persis ada di daftar Ollama lokal (yang ada `qwen2.5:7b-instruct-q4_K_M`), jadi status LLM hijau belum tentu berarti model siap dipakai.
+- Perbandingan tetap memuat ulang entri dan BM25 empat kali karena memakai endpoint evaluasi standar. Untuk limit kecil ini cepat; kalau nanti dipakai untuk 94 query, endpoint khusus lebih hemat.
+
+**File yang diubah:**
+- `api/main.py`, `scripts/generate.py`, `web/src/App.jsx`, `web/src/Ask.jsx`, `web/src/Evaluate.jsx`, `web/src/styles.css`, `tests/test_api.py`, `tests/test_generate.py`, `README.md`, `docs/PROGRESS.md`

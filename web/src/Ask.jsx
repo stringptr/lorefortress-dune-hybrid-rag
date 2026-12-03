@@ -16,9 +16,8 @@ function seconds(value) {
   return typeof value === "number" ? `${value.toFixed(2)} s` : "-";
 }
 
-export default function Ask({ onSelect }) {
+export default function Ask({ onSelect, query, setQuery }) {
   const [gold, setGold] = useState([]);
-  const [query, setQuery] = useState("");
   const [method, setMethod] = useState("hybrid");
   const [mode, setMode] = useState("rag");
   const [topK, setTopK] = useState(10);
@@ -202,6 +201,23 @@ export default function Ask({ onSelect }) {
                 </ol>
               )}
             </section>
+
+            {result.contexts.length > 0 && (
+              <section className="result-block">
+                <h3>Konteks yang dipakai</h3>
+                <div className="contexts">
+                  {result.contexts.map((context, index) => (
+                    <details key={`${context.entry_id}:${context.section}:${index}`} className="context">
+                      <summary>
+                        <span className="context-entry">{context.entry_id}</span>
+                        <span className="section">{context.section}</span>
+                      </summary>
+                      <p className="text">{context.text}</p>
+                    </details>
+                  ))}
+                </div>
+              </section>
+            )}
 
             <section className="result-block">
               <h3>Waktu</h3>
