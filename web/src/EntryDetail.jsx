@@ -2,6 +2,11 @@ import { useEffect, useState } from "react";
 
 import RelationMap from "./RelationMap.jsx";
 
+function headingId(text, index) {
+  const slug = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `s-${index}-${slug}`;
+}
+
 function RelationList({ heading, relations, empty, onSelect }) {
   return (
     <section className="detail-section">
@@ -34,7 +39,35 @@ function RelationList({ heading, relations, empty, onSelect }) {
   );
 }
 
-export default function EntryDetail({ entryId, onClose, onSelect }) {
+function Infobox({ entry }) {
+  return (
+    <aside className="wiki-box">
+      <h3>{entry.title}</h3>
+      {entry.subtitle && <p className="wiki-sub">{entry.subtitle}</p>}
+      {entry.facts.length > 0 && (
+        <dl className="facts">
+          {entry.facts.map((fact, index) => (
+            <div key={`${fact.key}:${index}`}>
+              <dt>{fact.key}</dt>
+              <dd>{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <p className="detail-meta">
+        {[...entry.categories, ...entry.authors].join(" / ")}
+        {entry.word_count ? ` / ${entry.word_count} kata` : ""}
+      </p>
+      {entry.url && (
+        <a className="source-link" href={entry.url} target="_blank" rel="noreferrer">
+          Halaman sumber
+        </a>
+      )}
+    </aside>
+  );
+}
+
+export default function EntryDetail({ entryId, onClose, onSelect, onGraph }) {
   const [state, setState] = useState({ status: "loading", entry: null, error: null });
 
   useEffect(() => {
@@ -60,70 +93,116 @@ export default function EntryDetail({ entryId, onClose, onSelect }) {
   }, [entryId]);
 
   const entry = state.entry;
+  const sections = entry?.sections ?? [];
+  const tldr = entry?.tldr?.replace(/^TL;DR\s*/i, "");
 
   return (
-    <section className="detail">
-      <div className="detail-head">
-        <h2>{entry?.title ?? entryId}</h2>
-        <button type="button" className="detail-close" onClick={onClose} aria-label="Tutup detail">
-          Tutup
+    <article className="wiki">
+      <div className="wiki-bar">
+        <button type="button" className="link" onClick={onClose}>
+          Kembali
         </button>
+        {entry && <span className="wiki-crumb">{entry.categories.join(" / ") || "Entri"}</span>}
+        {entry && (
+          <button type="button" className="link wiki-map-link" onClick={() => onGraph(entry.entry_id)}>
+            Lihat di peta
+          </button>
+        )}
       </div>
 
-      {state.status === "loading" && <p className="empty">Memuat detail entri...</p>}
+      {state.status === "loading" && <p className="empty">Memuat artikel...</p>}
       {state.status === "error" && <p className="error">{state.error}</p>}
 
       {entry && (
         <>
-          {entry.subtitle && <p className="detail-sub">{entry.subtitle}</p>}
-          {entry.description && <p className="detail-desc">{entry.description}</p>}
+          <header className="wiki-head">
+            <h2>{entry.title}</h2>
+            {entry.subtitle && <p className="wiki-sub">{entry.subtitle}</p>}
+            {entry.description && <p className="wiki-lead">{entry.description}</p>}
+          </header>
 
-          <p className="detail-meta">
-            {[...entry.categories, ...entry.authors].join(" / ")}
-            {entry.word_count ? ` / ${entry.word_count} kata` : ""}
-          </p>
-
-          {entry.url && (
-            <a className="source-link" href={entry.url} target="_blank" rel="noreferrer">
-              Buka halaman sumber
-            </a>
-          )}
-
-          <div className="detail-grid">
-            <section className="detail-section">
-              <h3>Fact card</h3>
-              {entry.facts.length === 0 ? (
-                <p className="empty">Entri ini tidak punya fact card.</p>
-              ) : (
-                <dl className="facts">
-                  {entry.facts.map((fact, index) => (
-                    <div key={`${fact.key}:${index}`}>
-                      <dt>{fact.key}</dt>
-                      <dd>{fact.value}</dd>
-                    </div>
-                  ))}
-                </dl>
+          <div className="wiki-grid">
+            <div className="wiki-main">
+              {tldr && (
+                <p className="wiki-tldr">
+                  <strong>Ringkas:</strong> {tldr}
+                </p>
               )}
-            </section>
 
+              {!entry.body_available && (
+                <p className="empty">
+                  Isi artikel belum tersedia. Jalankan <code>hybridrag parse</code> lalu muat ulang.
+                </p>
+              )}
+
+              {sections.map((section, index) => (
+                <section key={headingId(section.heading, index)} className="wiki-section">
+                  <h2 id={headingId(section.heading, index)}>{section.heading}</h2>
+                  <p className="wiki-text">{section.text}</p>
+                </section>
+              ))}
+
+              {entry.faq.length > 0 && (
+                <section className="wiki-section">
+                  <h2>Pertanyaan umum</h2>
+                  {entry.faq.map((item, index) => (
+                    <details key={`${item.question}:${index}`} className="faq">
+                      <summary>{item.question}</summary>
+                      <p className="wiki-text">{item.answer}</p>
+                    </details>
+                  ))}
+                </section>
+              )}
+
+              {entry.sources.length > 0 && (
+                <section className="wiki-section">
+                  <h2>Sumber</h2>
+                  <ul className="sources">
+                    {entry.sources.map((source, index) => (
+                      <li key={`${source.name}:${index}`}>
+                        <strong>{source.name}</strong>
+                        {source.description && <span> {source.description}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
+
+            <div className="wiki-side">
+              {sections.length > 0 && (
+                <nav className="wiki-box wiki-toc" aria-label="Daftar isi">
+                  <h3>Daftar isi</h3>
+                  <ol>
+                    {sections.map((section, index) => (
+                      <li key={headingId(section.heading, index)}>
+                        <a href={`#${headingId(section.heading, index)}`}>{section.heading}</a>
+                      </li>
+                    ))}
+                  </ol>
+                </nav>
+              )}
+              <Infobox entry={entry} />
+            </div>
+          </div>
+
+          <div className="wiki-relations">
             <RelationList
               heading="Entri terkait"
               relations={entry.outgoing}
               empty="Tidak ada relasi keluar."
               onSelect={onSelect}
             />
+            <RelationMap entry={entry} onSelect={onSelect} />
+            <RelationList
+              heading="Dirujuk oleh"
+              relations={entry.incoming}
+              empty="Tidak ada entri yang merujuk balik."
+              onSelect={onSelect}
+            />
           </div>
-
-          <RelationMap entry={entry} onSelect={onSelect} />
-
-          <RelationList
-            heading="Dirujuk oleh"
-            relations={entry.incoming}
-            empty="Tidak ada entri yang merujuk balik."
-            onSelect={onSelect}
-          />
         </>
       )}
-    </section>
+    </article>
   );
 }

@@ -16,6 +16,21 @@ function seconds(value) {
   return typeof value === "number" ? `${value.toFixed(2)} s` : "-";
 }
 
+function buildStats(result) {
+  const timings = result.timings ?? {};
+  const contextChars = (result.contexts ?? []).reduce((sum, item) => sum + item.text.length, 0);
+  const answer = result.answer ?? "";
+  return {
+    contextChars,
+    contextTokens: Math.round(contextChars / 4),
+    answerWords: answer.trim() ? answer.trim().split(/\s+/).length : 0,
+    total: Object.values(timings).reduce(
+      (sum, value) => sum + (typeof value === "number" ? value : 0),
+      0,
+    ),
+  };
+}
+
 export default function Ask({ onSelect, query, setQuery }) {
   const [gold, setGold] = useState([]);
   const [method, setMethod] = useState("hybrid");
@@ -63,7 +78,10 @@ export default function Ask({ onSelect, query, setQuery }) {
       const body = await response.json();
       if (!response.ok) throw new Error(body.detail ?? `HTTP ${response.status}`);
 
-      setResult(body);
+      setResult({
+        ...body,
+        request: { top_k: Number(topK), depth: Number(depth), rerank },
+      });
       setStatus("done");
     } catch (err) {
       setResult(null);
@@ -71,6 +89,8 @@ export default function Ask({ onSelect, query, setQuery }) {
       setStatus("error");
     }
   }
+
+  const stats = result ? buildStats(result) : null;
 
   return (
     <div className="layout">
@@ -148,7 +168,7 @@ export default function Ask({ onSelect, query, setQuery }) {
         </form>
       </aside>
 
-      <main>
+      <div className="layout-main">
         {error && <p className="error">{error}</p>}
 
         {status === "idle" && (
@@ -158,7 +178,9 @@ export default function Ask({ onSelect, query, setQuery }) {
         )}
 
         {status === "done" && result && (
-          <>
+          <div className="chat">
+            <p className="chat-question">{result.query}</p>
+
             <section className="answer-card">
               <h2>Jawaban</h2>
               <p className="answer-text">{result.answer || "Tidak ada jawaban."}</p>
@@ -174,6 +196,65 @@ export default function Ask({ onSelect, query, setQuery }) {
                     >
                       {citation.title}
                     </button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="stats-card">
+              <h3>Statistik query</h3>
+              <div className="stats-grid">
+                <div>
+                  <span>Metode</span>
+                  <strong>{result.method}</strong>
+                </div>
+                <div>
+                  <span>Mode</span>
+                  <strong>{result.mode}</strong>
+                </div>
+                <div>
+                  <span>top_k / depth</span>
+                  <strong>
+                    {result.request?.top_k} / {result.request?.depth}
+                  </strong>
+                </div>
+                <div>
+                  <span>Rerank</span>
+                  <strong>{result.request?.rerank ? "ya" : "tidak"}</strong>
+                </div>
+                <div>
+                  <span>Entri</span>
+                  <strong>{result.retrieved.length}</strong>
+                </div>
+                <div>
+                  <span>Sitasi</span>
+                  <strong>{result.citations.length}</strong>
+                </div>
+                <div>
+                  <span>Chunk konteks</span>
+                  <strong>{result.contexts.length}</strong>
+                </div>
+                <div>
+                  <span>Konteks</span>
+                  <strong>
+                    {stats.contextChars} char (~{stats.contextTokens} token)
+                  </strong>
+                </div>
+                <div>
+                  <span>Jawaban</span>
+                  <strong>{stats.answerWords} kata</strong>
+                </div>
+                <div>
+                  <span>Total</span>
+                  <strong>{stats.total.toFixed(2)} s</strong>
+                </div>
+              </div>
+              {Object.keys(result.timings).length > 0 && (
+                <div className="timings">
+                  {Object.entries(result.timings).map(([key, value]) => (
+                    <span key={key}>
+                      {key.replace(/_s$/, "")}: {seconds(value)}
+                    </span>
                   ))}
                 </div>
               )}
@@ -218,20 +299,9 @@ export default function Ask({ onSelect, query, setQuery }) {
                 </div>
               </section>
             )}
-
-            <section className="result-block">
-              <h3>Waktu</h3>
-              <div className="timings">
-                {Object.entries(result.timings).map(([key, value]) => (
-                  <span key={key}>
-                    {key.replace(/_s$/, "")}: {seconds(value)}
-                  </span>
-                ))}
-              </div>
-            </section>
-          </>
+          </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }
