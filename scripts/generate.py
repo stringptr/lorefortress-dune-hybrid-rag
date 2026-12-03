@@ -11,9 +11,7 @@ from openai import OpenAI
 from . import config, progress, retrieval
 from .vector import chunks_for_entries
 
-# qwen3 spends the whole token budget on <think> unless disabled; /no_think is its soft switch.
-# Structured output is the reliable switch: Ollama disables thinking for JSON responses.
-THINK_SUFFIX = "\n/no_think"
+# qwen3 thinks before answering; Ollama's OpenAI-compatible endpoint accepts "think": false.
 THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
 
 RAG_SYSTEM = """You answer questions about the Dune universe using ONLY the numbered context.
@@ -21,6 +19,7 @@ Return JSON only, shaped {{"answer": str}}.
 Rules:
 - "answer" is one short sentence, in your own words.
 - End "answer" with the entry title you used in parentheses.
+- Never refer to a context entry by its number like [2]; name it by its title instead.
 - If the context does not contain the answer, set "answer" to exactly: {no_context}
 - Never add facts that are not in the context."""
 
@@ -63,21 +62,28 @@ def _parse_json(raw: str | None) -> dict:
         return {}
 
 
-def _chat(client: OpenAI, model: str, system: str, prompt: str, max_tokens: int = 400) -> str:
+def _chat(client: OpenAI, model: str, system: str, prompt: str, max_tokens: int = 800) -> str:
     messages = [
-        {"role": "system", "content": system + THINK_SUFFIX},
+        {"role": "system", "content": system},
         {"role": "user", "content": prompt},
     ]
     for _ in range(2):
+        # Ollama's /v1 endpoint accepts think:false; older servers reject unknown fields.
         try:
             response = client.chat.completions.create(
                 model=model, messages=messages, temperature=0, max_tokens=max_tokens,
-                response_format={"type": "json_object"},
+                response_format={"type": "json_object"}, extra_body={"think": False},
             )
-        except Exception:  # noqa: BLE001 - some OpenAI-compatible servers reject response_format
-            response = client.chat.completions.create(
-                model=model, messages=messages, temperature=0, max_tokens=max_tokens
-            )
+        except Exception:  # noqa: BLE001 - endpoint may reject response_format or think
+            try:
+                response = client.chat.completions.create(
+                    model=model, messages=messages, temperature=0, max_tokens=max_tokens,
+                    response_format={"type": "json_object"},
+                )
+            except Exception:  # noqa: BLE001
+                response = client.chat.completions.create(
+                    model=model, messages=messages, temperature=0, max_tokens=max_tokens
+                )
         raw = _strip_think(response.choices[0].message.content)
         if not raw:
             continue

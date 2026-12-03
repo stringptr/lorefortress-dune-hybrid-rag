@@ -169,10 +169,16 @@ def judge_answer(
     ]
     try:
         response = client.chat.completions.create(
-            model=model, messages=messages, temperature=0, response_format={"type": "json_object"}
+            model=model, messages=messages, temperature=0, response_format={"type": "json_object"},
+            extra_body={"think": False},
         )
-    except Exception:  # noqa: BLE001 - some OpenAI-compatible servers reject response_format
-        response = client.chat.completions.create(model=model, messages=messages, temperature=0)
+    except Exception:  # noqa: BLE001 - some OpenAI-compatible servers reject response_format/think
+        try:
+            response = client.chat.completions.create(
+                model=model, messages=messages, temperature=0, response_format={"type": "json_object"}
+            )
+        except Exception:  # noqa: BLE001
+            response = client.chat.completions.create(model=model, messages=messages, temperature=0)
     payload = _parse_json(response.choices[0].message.content)
     return {"correct": bool(payload.get("correct")), "reason": str(payload.get("reason", ""))[:300]}
 

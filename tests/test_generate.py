@@ -77,11 +77,29 @@ def test_generate_retries_when_thinking_ate_the_budget():
     assert client.calls == 2
 
 
-def test_generate_appends_no_think_switch():
-    client = StubClient("ok")
+def test_generate_requests_no_thinking():
+    client = StubClient('{"answer": "ok"}')
     generate.generate("q", chunks=CHUNKS[:1], mode="rag", client=client)
-    system = client.calls[0]["messages"][0]["content"]
-    assert system.endswith("/no_think")
+    assert client.calls[0]["extra_body"] == {"think": False}
+    assert "no_think" not in client.calls[0]["messages"][0]["content"]
+
+
+def test_generate_falls_back_when_think_is_rejected():
+    class StrictClient:
+        def __init__(self):
+            self.calls = []
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+        def _create(self, **kwargs):
+            self.calls.append(kwargs)
+            if "extra_body" in kwargs:
+                raise TypeError("unknown field think")
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content='{"answer": "Quentin Butler"}'))])
+
+    client = StrictClient()
+    result = generate.generate("Who is the father?", chunks=CHUNKS[:1], mode="rag", client=client)
+    assert result["answer"] == "Quentin Butler"
+    assert [ "extra_body" in call for call in client.calls ] == [True, False]
 
 
 def test_generate_parses_json_answer():
