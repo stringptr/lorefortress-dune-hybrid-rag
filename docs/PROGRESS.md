@@ -478,3 +478,19 @@ Cache enrich tetap kosong meski think:false terkirim. Tersangka utama: context w
 
 **File yang diubah:**
 - `scripts/llm.py`, `tests/test_llm_schema.py`, `compose.yaml`
+
+## 2026-12-03 - 20:46 - Diagnosa enrich v2 dan ENRICH_MODEL terpisah
+
+**Commit:** 8c8dee8
+
+**Deskripsi:**
+raw_preview "" tidak bisa membedakan "server mengirim konten kosong" vs "thinking pindah ke field terpisah". Diagnosa cache kini menyimpan finish_reason, jumlah completion token, panjang field reasoning (reasoning_content/thinking), dan repr() konten mentah sebelum strip. Ditambah ENRICH_MODEL (default = LLM_MODEL) supaya model ekstraksi bisa dibedakan dari generator.
+
+**Catatan:**
+- Qwen3.5-2B thinking + JSON grammar diduga konflik menghasilkan konten kosong; jalur terjamin adalah qwen2.5 non-thinking lewat ENRICH_MODEL.
+
+**Hasil:**
+- Unit test: 90 lulus, 3 integration skip.
+
+**File yang diubah:**
+- `scripts/llm.py`, `scripts/config.py`, `tests/test_llm_schema.py`, `.env.example`, `README.md`
