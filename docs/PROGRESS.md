@@ -511,3 +511,20 @@ Diagnosa cache memperlihatkan 56/64 halaman gagal dengan finish_reason=length te
 
 **File yang diubah:**
 - `scripts/llm.py`
+
+## 2026-12-03 - 21:25 - Cap 15 relasi pendek dan salvage JSON terpotong
+
+**Commit:** $(git rev-parse --short HEAD~0)
+
+**Deskripsi:**
+Meski context 8192 aktif dan budget 3000 token, banyak halaman masih finish_reason=length: model 1.5B menulis belasan relasi dengan evidence panjang, kadang berulang. Prompt kini membatasi 15 relasi dengan evidence satu kalimat <=200 karakter (worst case ~2k token), dan bila respons tetap terpotong, extract_relations men-salvage objek relasi yang sudah lengkap sebelum titik potong.
+
+**Catatan:**
+- Evidence <=200 karakter tetap verbatim (substring teks); dampak kualitas diukur E6.
+- Bila masih ada halaman length setelah ini, model 1.5b berulang - solusinya ENRICH_MODEL=qwen2.5:3b, bukan kode.
+
+**Hasil:**
+- Unit test: 92 lulus, 3 integration skip (2 test baru).
+
+**File yang diubah:**
+- `scripts/llm.py`, `tests/test_llm_schema.py`
