@@ -1,5 +1,14 @@
 import { useEffect, useState } from "react";
 
+import PromptBox from "./PromptBox.jsx";
+
+const ASK_EXAMPLES = [
+  "Why is Arrakis important?",
+  "Who is the father of Paul Atreides?",
+  "What is the spice melange?",
+  "Who rules the Imperium?",
+];
+
 const METHODS = [
   ["hybrid", "Hybrid (RRF)"],
   ["vector", "Vector"],
@@ -49,11 +58,6 @@ export default function Ask({ onSelect, query, setQuery }) {
       .catch(() => setGold([]));
   }, []);
 
-  function pickGold(event) {
-    const picked = gold.find((row) => row.qid === event.target.value);
-    if (picked) setQuery(picked.question);
-  }
-
   async function handleSubmit(event) {
     event.preventDefault();
     const text = query.trim();
@@ -91,91 +95,96 @@ export default function Ask({ onSelect, query, setQuery }) {
   }
 
   const stats = result ? buildStats(result) : null;
+  const examples = gold.length > 0 ? gold.slice(0, 4).map((row) => row.question) : ASK_EXAMPLES;
 
   return (
-    <div className="layout">
-      <aside>
-        <form onSubmit={handleSubmit}>
-          <label htmlFor="gold-pick">Pertanyaan gold</label>
-          <select id="gold-pick" defaultValue="" onChange={pickGold}>
-            <option value="">Pilih untuk mengisi kolom</option>
-            {gold.map((row) => (
-              <option key={row.qid} value={row.qid}>
-                {row.qid} · hop {row.hops} · {row.type}
-              </option>
-            ))}
-          </select>
+    <div className="prompt-view">
+      <PromptBox
+        id="ask-query"
+        value={query}
+        setValue={setQuery}
+        onSubmit={handleSubmit}
+        loading={status === "loading"}
+        submitLabel="Tanya"
+        loadingLabel="Menjawab..."
+        placeholder="Ajukan pertanyaan tentang Dune, lalu baca jawaban beserta sitasinya."
+        examples={examples}
+        options={
+          <>
+            <label className="prompt-option" htmlFor="ask-method">
+              Metode
+              <select
+                id="ask-method"
+                value={method}
+                onChange={(event) => setMethod(event.target.value)}
+              >
+                {METHODS.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          <label htmlFor="ask-query">Pertanyaan</label>
-          <input
-            id="ask-query"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Why is Arrakis important?"
-            autoComplete="off"
-          />
+            <label className="prompt-option" htmlFor="ask-mode">
+              Mode
+              <select
+                id="ask-mode"
+                value={mode}
+                onChange={(event) => setMode(event.target.value)}
+              >
+                {MODES.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          <label htmlFor="ask-method">Metode retrieval</label>
-          <select id="ask-method" value={method} onChange={(event) => setMethod(event.target.value)}>
-            {METHODS.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
+            <label className="prompt-option" htmlFor="ask-topk">
+              Entri
+              <select
+                id="ask-topk"
+                value={topK}
+                onChange={(event) => setTopK(event.target.value)}
+              >
+                {[5, 10, 15, 20].map((count) => (
+                  <option key={count} value={count}>
+                    {count}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          <label htmlFor="ask-mode">Mode jawaban</label>
-          <select id="ask-mode" value={mode} onChange={(event) => setMode(event.target.value)}>
-            {MODES.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
+            <label className="prompt-option" htmlFor="ask-depth">
+              Depth
+              <select
+                id="ask-depth"
+                value={depth}
+                onChange={(event) => setDepth(event.target.value)}
+              >
+                {[1, 2, 3].map((count) => (
+                  <option key={count} value={count}>
+                    {count}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          <label htmlFor="ask-topk">Jumlah entri: {topK}</label>
-          <input
-            id="ask-topk"
-            type="range"
-            min="1"
-            max="20"
-            value={topK}
-            onChange={(event) => setTopK(event.target.value)}
-          />
+            <label className="prompt-option check">
+              <input
+                type="checkbox"
+                checked={rerank}
+                onChange={(event) => setRerank(event.target.checked)}
+              />
+              Rerank
+            </label>
+          </>
+        }
+      />
 
-          <label htmlFor="ask-depth">Kedalaman graph: {depth}</label>
-          <input
-            id="ask-depth"
-            type="range"
-            min="1"
-            max="3"
-            value={depth}
-            onChange={(event) => setDepth(event.target.value)}
-          />
-
-          <label className="toggle">
-            <input
-              type="checkbox"
-              checked={rerank}
-              onChange={(event) => setRerank(event.target.checked)}
-            />
-            Rerank
-          </label>
-
-          <button type="submit" disabled={status === "loading" || !query.trim()}>
-            {status === "loading" ? "Menjawab..." : "Tanya"}
-          </button>
-        </form>
-      </aside>
-
-      <div className="layout-main">
+      <div className="prompt-output">
         {error && <p className="error">{error}</p>}
-
-        {status === "idle" && (
-          <p className="empty">
-            Ajukan pertanyaan untuk melihat jawaban beserta entri yang dipakai.
-          </p>
-        )}
 
         {status === "done" && result && (
           <div className="chat">

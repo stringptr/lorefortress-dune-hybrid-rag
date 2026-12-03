@@ -5,6 +5,7 @@ import Browse from "./Browse.jsx";
 import EntryDetail from "./EntryDetail.jsx";
 import Evaluate from "./Evaluate.jsx";
 import Graph from "./Graph.jsx";
+import PromptBox from "./PromptBox.jsx";
 
 function formatScore(hit) {
   return typeof hit.rerank_score === "number" ? hit.rerank_score.toFixed(4) : hit.score.toFixed(4);
@@ -55,6 +56,14 @@ const VIEWS = [
   },
 ];
 
+const SEARCH_EXAMPLES = [
+  "Why is Arrakis important?",
+  "What is the spice melange?",
+  "Who are the Bene Gesserit?",
+  "What is the homeworld of the Bene Tleilax?",
+  "Who produces gholas?",
+];
+
 const TABS = VIEWS.map((item) => item.id);
 const initialParams = new URLSearchParams(window.location.search);
 const initialTab = TABS.includes(initialParams.get("tab")) ? initialParams.get("tab") : "search";
@@ -70,7 +79,6 @@ export default function App() {
   const [error, setError] = useState(null);
   const [selected, setSelected] = useState(initialParams.get("entry") || null);
   const [seed, setSeed] = useState(initialParams.get("seed") || "");
-  const [navOpen, setNavOpen] = useState(false);
 
   const activeView = VIEWS.find((item) => item.id === view) ?? VIEWS[0];
   const services = Object.entries(health?.services ?? {});
@@ -100,26 +108,9 @@ export default function App() {
     );
   }, [view, query, selected, seed]);
 
-  useEffect(() => {
-    if (!navOpen) return undefined;
-    function handleKey(event) {
-      if (event.key === "Escape") setNavOpen(false);
-    }
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [navOpen]);
-
-  useEffect(() => {
-    document.body.style.overflow = navOpen ? "hidden" : "";
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [navOpen]);
-
   function go(nextView) {
     setView(nextView);
     setSelected(null);
-    setNavOpen(false);
   }
 
   async function handleSubmit(event) {
@@ -168,98 +159,63 @@ export default function App() {
         </svg>
       </div>
 
-      <aside className={navOpen ? "sidebar open" : "sidebar"} id="sidebar">
-        <button
-          type="button"
-          className="brand-mark"
-          onClick={() => go("search")}
-          aria-label="Ke halaman cari"
-        >
-          <span className="brand-glyph">DL</span>
-          <span className="brand-text">
-            <strong>DUNE LORE</strong>
-            <small>Retrieval archive</small>
-          </span>
-        </button>
-
-        <div className="sidebar-rule" />
-
-        <nav className="side-nav" aria-label="Navigasi utama">
-          {VIEWS.map((item, index) => (
-            <button
-              key={item.id}
-              type="button"
-              className={view === item.id ? "side-link active" : "side-link"}
-              onClick={() => go(item.id)}
-              aria-current={view === item.id ? "page" : undefined}
-            >
-              <span className="side-index">{String(index + 1).padStart(2, "0")}</span>
-              <span className="side-label">{item.label}</span>
-              <span className="side-desc">{item.nav}</span>
-            </button>
-          ))}
-        </nav>
-
-        <div className="sidebar-foot">
-          <div className="service-list">
-            {!health && (
-              <span className="service">
-                <i /> memeriksa...
-              </span>
-            )}
-            {health && services.length === 0 && (
-              <span className="service bad">
-                <i /> API gagal
-              </span>
-            )}
-            {services.map(([name, service]) => (
-              <span
-                key={name}
-                className={service.ok ? "service ok" : "service bad"}
-                title={service.error ?? ""}
-              >
-                <i /> {name}
-              </span>
-            ))}
-          </div>
-          {health?.services?.qdrant?.ok && (
-            <p className="sidebar-note">
-              {health.points} chunk / {health.collection}
-            </p>
-          )}
-          <p className="sidebar-copy">Local archive</p>
-        </div>
-      </aside>
-
-      {navOpen && (
-        <button
-          type="button"
-          className="nav-scrim"
-          aria-label="Tutup navigasi"
-          onClick={() => setNavOpen(false)}
-        />
-      )}
-
-      <div className="content">
-        <header className="topbar">
+      <header className="masthead">
+        <div className="masthead-inner">
           <button
             type="button"
-            className="nav-toggle"
-            onClick={() => setNavOpen(true)}
-            aria-expanded={navOpen}
-            aria-controls="sidebar"
+            className="brand-mark"
+            onClick={() => go("search")}
+            aria-label="Ke halaman cari"
           >
-            <span />
-            <span />
-            <span />
-            <span className="sr-only">Buka navigasi</span>
+            <span className="brand-glyph">DUNE</span>
+            <span className="brand-text">
+              <strong>DUNE LORE GRAPH RAG</strong>
+              <small>Retrieval archive</small>
+            </span>
           </button>
-          <span className="topbar-title">{activeView.label}</span>
-          <span className="topbar-meta">
-            {health?.points ? `${health.points} chunk` : "lokal"}
-          </span>
-        </header>
 
+          <nav className="main-nav" aria-label="Navigasi utama">
+            {VIEWS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={view === item.id ? "nav-item active" : "nav-item"}
+                onClick={() => go(item.id)}
+                aria-current={view === item.id ? "page" : undefined}
+              >
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </nav>
+
+          <div className="masthead-status">
+            <div className="service-list">
+              {!health && (
+                <span className="service">
+                  <i /> memeriksa...
+                </span>
+              )}
+              {health && services.length === 0 && (
+                <span className="service bad">
+                  <i /> API gagal
+                </span>
+              )}
+              {services.map(([name, service]) => (
+                <span
+                  key={name}
+                  className={service.ok ? "service ok" : "service bad"}
+                  title={service.error ?? ""}
+                >
+                  <i /> {name}
+                </span>
+              ))}
+            </div>
+            {health?.points && <span className="masthead-points">{health.points} chunk</span>}
+          </div>
+        </div>
+      </header>
+
+      <div className="content">
         <main className="main">
           {selected ? (
             <EntryDetail
@@ -281,51 +237,47 @@ export default function App() {
               </header>
 
               {view === "search" && (
-                <div className="layout">
-                  <aside>
-                    <form onSubmit={handleSubmit}>
-                      <label htmlFor="query">Pertanyaan</label>
-                      <input
-                        id="query"
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                        placeholder="Why is Arrakis important?"
-                        autoComplete="off"
-                      />
+                <div className="prompt-view">
+                  <PromptBox
+                    id="query"
+                    value={query}
+                    setValue={setQuery}
+                    onSubmit={handleSubmit}
+                    loading={status === "loading"}
+                    submitLabel="Cari"
+                    loadingLabel="Mencari..."
+                    placeholder="Tanyakan apa saja tentang Dune, lalu telusuri passage yang paling relevan."
+                    examples={SEARCH_EXAMPLES}
+                    options={
+                      <>
+                        <label className="prompt-option" htmlFor="topk">
+                          Hasil
+                          <select
+                            id="topk"
+                            value={topK}
+                            onChange={(event) => setTopK(event.target.value)}
+                          >
+                            {[3, 5, 10, 15, 20].map((count) => (
+                              <option key={count} value={count}>
+                                {count}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="prompt-option check">
+                          <input
+                            type="checkbox"
+                            checked={rerank}
+                            onChange={(event) => setRerank(event.target.checked)}
+                          />
+                          Rerank
+                        </label>
+                      </>
+                    }
+                  />
 
-                      <label htmlFor="topk">Jumlah hasil: {topK}</label>
-                      <input
-                        id="topk"
-                        type="range"
-                        min="1"
-                        max="20"
-                        value={topK}
-                        onChange={(event) => setTopK(event.target.value)}
-                      />
-
-                      <label className="toggle">
-                        <input
-                          type="checkbox"
-                          checked={rerank}
-                          onChange={(event) => setRerank(event.target.checked)}
-                        />
-                        Rerank
-                      </label>
-
-                      <button type="submit" disabled={status === "loading" || !query.trim()}>
-                        {status === "loading" ? "Mencari..." : "Cari"}
-                      </button>
-                    </form>
-                  </aside>
-
-                  <div className="layout-main">
+                  <div className="prompt-output">
                     {error && <p className="error">{error}</p>}
-
-                    {status === "idle" && (
-                      <p className="empty">
-                        Masukkan pertanyaan untuk melihat passage yang paling relevan.
-                      </p>
-                    )}
 
                     {status === "done" && hits.length === 0 && (
                       <p className="empty">Tidak ada hasil.</p>

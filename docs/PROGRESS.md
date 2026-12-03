@@ -741,3 +741,49 @@ Mengganti shell tab horizontal dengan sidebar kiri tetap berisi wordmark, lima b
 
 **File yang diubah:**
 - `web/src/App.jsx`, `web/src/styles.css`, `web/src/Graph.jsx`, `web/src/Ask.jsx`, `web/index.html`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-04 - 00:16 - Kembalikan navigasi ke navbar atas
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Membatalkan sidebar dan mengembalikan navigasi ke navbar atas yang menempel saat halaman digulir. Navbar memuat wordmark, lima bagian, status layanan, dan jumlah chunk, sementara tema Dune, atmosfer gurun, dan panel transparan tetap dipertahankan.
+
+**Catatan:**
+- Drawer mobile, tombol hamburger, scrim, dan state `navOpen` dihapus karena tidak dipakai lagi.
+- Di layar sempit, nav menjadi baris kedua dengan lima kolom selebar sama; status layanan disembunyikan, jumlah chunk disembunyikan di bawah 560px.
+- Tema, efek debu, siluet bukit pasir, dan `prefers-reduced-motion` tidak berubah.
+
+**Hasil:**
+- `npm run build`: sukses, 272,19 kB JS (86,09 kB gzip).
+- Screenshot 1440px, 1024px, dan 390px sudah diperiksa; navbar tidak tumpang tindih dan tab aktif tetap bergaris emas.
+
+**Temuan:**
+- Status layanan lengkap tidak muat bersama lima tab di bawah 1080px, jadi hanya jumlah chunk yang ditampilkan pada lebar tersebut.
+
+**File yang diubah:**
+- `web/src/App.jsx`, `web/src/styles.css`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-04 - 00:32 - Logo DUNE dan prompt box ala LLM
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Mengganti logo kotak "DL" menjadi "DUNE" dan menaikkan wordmark menjadi "DUNE LORE GRAPH RAG". Tab Cari dan Tanya kini memakai satu kotak pertanyaan lebar dengan tombol kirim, pengaturan ringkas, dan chip contoh pertanyaan; hasil atau jawaban muncul di bawah kotak.
+
+**Catatan:**
+- Kotak prompt dipakai bersama lewat komponen baru `PromptBox.jsx`; Enter mengirim, Shift+Enter membuat baris baru.
+- Pengaturan yang tadinya berupa slider di sidebar berubah menjadi select ringkas. Nilai default tidak berubah: `top_k` 5 untuk Cari, 10 untuk Tanya, depth 2.
+- Contoh pertanyaan Tanya memakai empat pertanyaan pertama dari gold set bila tersedia; jika gagal dimuat, dipakai daftar statis.
+- Slider dan layout dua kolom lama dihapus karena tidak dipakai lagi.
+- Judul halaman juga diganti menjadi "DUNE LORE GRAPH RAG".
+
+**Hasil:**
+- `npm run build`: sukses, 273,07 kB JS (86,49 kB gzip) dan 24,02 kB CSS.
+- Screenshot 1440px dan 390px untuk Cari dan Tanya sudah diperiksa; kotak prompt penuh, chip contoh membungkus rapi, dan tombol mengikuti lebar di mobile.
+
+**Temuan:**
+- Pertanyaan gold bisa sangat panjang, jadi chip dibatasi 31rem dengan ellipsis dan `title` untuk teks lengkap.
+
+**File yang diubah:**
+- `web/src/PromptBox.jsx` (baru), `web/src/App.jsx`, `web/src/Ask.jsx`, `web/src/styles.css`, `web/index.html`, `README.md`, `docs/PROGRESS.md`
