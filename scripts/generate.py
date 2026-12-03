@@ -140,7 +140,11 @@ def generate(
         "answer": answer,
         "citations": citations,
         "contexts": [
-            {"entry_id": chunk.get("entry_id", ""), "section": chunk.get("section", "")}
+            {
+                "entry_id": chunk.get("entry_id", ""),
+                "section": chunk.get("section", ""),
+                "text": chunk.get("text", ""),
+            }
             for chunk in chunks
         ],
         "timings": {"llm_s": round(time.perf_counter() - started, 4)},

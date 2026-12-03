@@ -289,6 +289,9 @@ def evaluate(
             )
             record["answer"] = generated.get("answer", "")
             record["citations"] = generated.get("citations", [])
+            record["context_texts"] = [
+                c.get("text", "") for c in generated.get("contexts", []) if c.get("text")
+            ]
             core = strip_citation(record["answer"])
             record["em"] = exact_match(core, record["gold_answer"])
             record["f1"] = token_f1(core, record["gold_answer"])

@@ -82,7 +82,7 @@ def test_generate_rag_cites_entries_in_order():
     client = StubClient()
     result = generate.generate("Who is Paul?", chunks=CHUNKS, mode="rag", client=client)
     assert result["citations"] == ["arrakis", "paul-atreides"]
-    assert result["contexts"][0] == {"entry_id": "arrakis", "section": "lead"}
+    assert result["contexts"][0] == {"entry_id": "arrakis", "section": "lead", "text": "Desert planet."}
     prompt = client.calls[0]["messages"][-1]["content"]
     assert "Desert planet." in prompt and "Who is Paul?" in prompt
 
