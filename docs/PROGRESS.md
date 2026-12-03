@@ -364,3 +364,23 @@ Regenerate pertama dengan fix /no_think masih menghasilkan 63/94 jawaban kosong:
 
 **File yang diubah:**
 - `scripts/generate.py`, `scripts/vector.py`, `tests/test_generate.py`, `tests/test_vector.py`
+
+## 2026-12-03 - 01:17 - think=false native Ollama dan larangan jawaban bernomor
+
+**Commit:** 9118062
+
+**Deskripsi:**
+Regenerate ketiga masih menyisakan 42/94 jawaban kosong (llm_s 8-12 dtk = dua attempt habis di reasoning): soft switch `/no_think` maupun structured output tidak mematikan thinking qwen3 pada build Ollama di mesin anggota. Sesuai dokumentasi Ollama, endpoint `/v1/chat/completions` menerima field `think`; request generator (dan judge) kini mengirim `think:false` via `extra_body`, dengan fallback bertingkat bila server menolak. `max_tokens` naik ke 800. Prompt RAG menambah aturan: jawaban path wajib menyebut judul entry, bukan nomor konteks seperti [2], karena judge mencocokkan gold judul.
+
+**Catatan:**
+- Fallback: extra_body+response_format -> response_format saja -> plain.
+- Judge `RAGAS_JUDGE_MODEL` (hf Qwen3-4B) mendapat perlakuan sama.
+
+**Hasil:**
+- Unit test: 79 lulus, 3 integration skip (2 test baru: payload think=false, fallback saat field ditolak).
+
+**Temuan:**
+- Pola jawaban hop-2/3 "Entry [2]" muncul 7+ kali pada run sebelumnya; judge menilai incorrect padahal isi benar, jadi ini bug prompt, bukan miskonduksi model.
+
+**File yang diubah:**
+- `scripts/generate.py`, `scripts/evaluate.py`, `tests/test_generate.py`
