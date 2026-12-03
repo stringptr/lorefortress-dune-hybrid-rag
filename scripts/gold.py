@@ -802,6 +802,172 @@ def finalize() -> dict:
             "validation": validate(), "mix": mix_report(final)}
 
 
+# ---------------------------------------------------------------- extraction gold (E6)
+
+EXTRACTION_SHEET_FIELDS = ["entry_id", "kind", "subject", "relation", "object", "evidence", "notes"]
+EXTRACTION_DIR = "extraction"
+
+
+def extract_sheets(limit: int | None = None, force: bool = False) -> dict:
+    """Blank gold-extraction sheet: one row per entry, annotators add triples."""
+    entries = load_entries()
+    rows = [
+        {"entry_id": e["entry_id"], "kind": "", "subject": "", "relation": "", "object": "",
+         "evidence": "", "notes": ""}
+        for e in entries
+    ]
+    if limit:
+        rows = rows[:limit]
+    out_dir = config.GOLD / EXTRACTION_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "gold.csv"
+    if path.exists() and not force:
+        raise SystemExit(f"{path} exists; re-run with --force to overwrite")
+    write_csv(str(path.relative_to(config.GOLD)), rows, EXTRACTION_SHEET_FIELDS)
+    return {"entries": len(rows), "output": str(path), "guide": str(out_dir / "EXTRACTION_GUIDE.md")}
+
+
+def check_extraction() -> dict:
+    """Validate gold/extraction/gold.csv before scoring; never changes files."""
+    entries = load_entries()
+    known = set(relations.build_index(entries).values())
+    rows = read_csv(f"{EXTRACTION_DIR}/gold.csv")
+    filled = [r for r in rows if r.get("entry_id") and (r.get("subject") or r.get("relation"))]
+    problems: Counter[str] = Counter()
+    examples: list[dict] = []
+    seen: set[tuple] = set()
+
+    def flag(reason: str, row: dict) -> None:
+        problems[reason] += 1
+        if len(examples) < 10:
+            examples.append({"reason": reason, "row": {k: row.get(k, "") for k in EXTRACTION_SHEET_FIELDS}})
+
+    for row in filled:
+        if row["entry_id"] not in known:
+            flag("unknown entry_id", row)
+        kind = (row.get("kind") or "relation").strip().lower()
+        if kind not in {"entity", "relation"}:
+            flag("kind must be entity or relation", row)
+            continue
+        if kind == "entity":
+            if not row.get("subject"):
+                flag("entity row without subject", row)
+            continue
+        if not row.get("subject") or not row.get("object"):
+            flag("relation row without subject/object", row)
+        elif row.get("relation") not in relations.LLM_RELATIONS:
+            flag(f"relation not in enum: {row.get('relation')}", row)
+        key = (row["entry_id"], kind, relations.normalize(row.get("subject", "")),
+               row.get("relation", ""), relations.normalize(row.get("object", "")))
+        if key in seen:
+            flag("duplicate triple", row)
+        seen.add(key)
+
+    return {
+        "rows": len(rows),
+        "filled_rows": len(filled),
+        "entries_covered": len({r["entry_id"] for r in filled}),
+        "problems": dict(problems),
+        "examples": examples,
+        "ok": not problems,
+    }
+
+
+def score_extraction() -> dict:
+    """E6: precision/recall/F1 of entity and relation extraction against the gold sheet."""
+    entries = load_entries()
+    index = relations.build_index(entries)
+    known = set(index.values())
+    gold_rows = [
+        r for r in read_csv(f"{EXTRACTION_DIR}/gold.csv")
+        if r.get("entry_id") in known and (r.get("subject") or r.get("relation"))
+    ]
+    if not gold_rows:
+        raise SystemExit("gold/extraction/gold.csv has no filled rows; annotate it first")
+
+    gold_entities: dict[str, set] = {}
+    gold_triples: dict[str, set] = {}
+    for row in gold_rows:
+        entry_id = row["entry_id"]
+        kind = (row.get("kind") or "relation").strip().lower()
+        subject = relations.normalize(row.get("subject", ""))
+        if kind == "entity":
+            gold_entities.setdefault(entry_id, set()).add(subject)
+        else:
+            triple = (subject, row.get("relation", ""), relations.normalize(row.get("object", "")))
+            gold_triples.setdefault(entry_id, set()).add(triple)
+            gold_entities.setdefault(entry_id, set()).update({subject, triple[2]})
+
+    per_entry: list[dict] = []
+    models: Counter = Counter()
+    rel_tp = rel_pred = rel_gold = 0
+    ent_tp = ent_pred = ent_gold = 0
+    per_relation: dict[str, dict[str, int]] = {}
+
+    for entry_id, triples in sorted(gold_triples.items()):
+        cache = config.LLM_CACHE / f"{entry_id}.json"
+        pred_triples: set = set()
+        if cache.exists():
+            cached = json.loads(cache.read_text(encoding="utf-8"))
+            models[cached.get("model", "?")] += 1
+            for rel in cached.get("relations", []):
+                pred_triples.add((
+                    relations.normalize(rel.get("subject", "")),
+                    rel.get("relation", ""),
+                    relations.normalize(rel.get("object", "")),
+                ))
+        pred_entities = {s for s, _, _ in pred_triples} | {o for _, _, o in pred_triples}
+
+        hits = triples & pred_triples
+        rel_tp += len(hits)
+        rel_pred += len(pred_triples)
+        rel_gold += len(triples)
+        ent_gold_hits = gold_entities.get(entry_id, set()) & pred_entities
+        ent_tp += len(ent_gold_hits)
+        ent_pred += len(pred_entities)
+        ent_gold += len(gold_entities.get(entry_id, set()))
+        for _, label, _ in triples | pred_triples:
+            bucket = per_relation.setdefault(label, {"tp": 0, "pred": 0, "gold": 0})
+            bucket["gold"] += sum(1 for t in triples if t[1] == label)
+            bucket["pred"] += sum(1 for t in pred_triples if t[1] == label)
+            bucket["tp"] += sum(1 for t in hits if t[1] == label)
+        per_entry.append({
+            "entry_id": entry_id,
+            "gold_relations": len(triples),
+            "pred_relations": len(pred_triples),
+            "relation_hits": len(hits),
+            "gold_entities": len(gold_entities.get(entry_id, set())),
+            "pred_entities": len(pred_entities),
+            "entity_hits": len(ent_gold_hits),
+        })
+
+    def prf(tp: int, pred: int, gold: int) -> dict:
+        precision = tp / pred if pred else 0.0
+        recall = tp / gold if gold else 0.0
+        f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+        return {"precision": round(precision, 4), "recall": round(recall, 4), "f1": round(f1, 4),
+                "tp": tp, "pred": pred, "gold": gold}
+
+    summary = {
+        "entries": len(per_entry),
+        "models": dict(models),
+        "relations": prf(rel_tp, rel_pred, rel_gold),
+        "entities": prf(ent_tp, ent_pred, ent_gold),
+        "per_relation": {
+            label: prf(v["tp"], v["pred"], v["gold"])
+            for label, v in sorted(per_relation.items())
+        },
+    }
+    config.RESULTS.mkdir(parents=True, exist_ok=True)
+    (config.RESULTS / "extraction.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in per_entry) + "\n", encoding="utf-8"
+    )
+    (config.RESULTS / "extraction.summary.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    return {**summary, "output": str(config.RESULTS / "extraction.summary.json")}
+
+
 def mix_report(rows: list[dict]) -> dict:
     """Compare the final buckets against the locked 33/33/22/12 target."""
     counts = {1: 0, 2: 0, 3: 0, "list": 0}

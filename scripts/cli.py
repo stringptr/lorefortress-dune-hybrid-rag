@@ -134,6 +134,16 @@ def main(argv: list[str] | None = None) -> None:
                                    parents=[common])
     sheets_p.add_argument("--force", action="store_true", help="overwrite sheets that already contain annotations")
 
+    extraction_p = gold_sub.add_parser("extract-sheets", help="write a blank gold-extraction sheet (E6)",
+                                       parents=[common])
+    extraction_p.add_argument("--limit", type=int, default=None, help="only the first N entries (default: all)")
+    extraction_p.add_argument("--force", action="store_true", help="overwrite the existing sheet")
+
+    gold_sub.add_parser("check-extraction", help="validate gold/extraction/gold.csv before scoring",
+                        parents=[common])
+    gold_sub.add_parser("score-extraction", help="precision/recall of extraction vs the gold sheet (E6)",
+                        parents=[common])
+
     gold_sub.add_parser("check", help="validate the annotation sheets before merging", parents=[common])
 
     gold_sub.add_parser("merge", help="merge both annotations into the adjudication CSV", parents=[common])
@@ -214,6 +224,12 @@ def _run_gold(args) -> dict:
         return gold.annotate(args.annotator, limit=args.limit)
     if args.gold_command == "sheets":
         return gold.sheets(force=args.force)
+    if args.gold_command == "extract-sheets":
+        return gold.extract_sheets(limit=args.limit, force=args.force)
+    if args.gold_command == "check-extraction":
+        return gold.check_extraction()
+    if args.gold_command == "score-extraction":
+        return gold.score_extraction()
     if args.gold_command == "check":
         return gold.check_sheets()
     if args.gold_command == "merge":

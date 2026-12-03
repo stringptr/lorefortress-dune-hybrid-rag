@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from scripts import gold
@@ -287,3 +289,82 @@ def test_check_sheets_validates_decisions(tmp_path, monkeypatch):
     assert ("ghost", 1) in report["unknown_entry_ids"]
     assert report["not_in_adjudication"] == ["q9999"]
     assert report["undecided_disagreements"] == ["q0001"]
+
+
+def _extraction_sheet(rows):
+    return "\n".join(",".join(str(v) for v in r) for r in rows) + "\n"
+
+
+def test_score_extraction_precision_recall(tmp_path, monkeypatch):
+    from scripts import config as cfg
+
+    monkeypatch.setattr(gold.config, "GOLD", tmp_path)
+    monkeypatch.setattr(gold.config, "LLM_CACHE", tmp_path / "llm")
+    monkeypatch.setattr(gold.config, "RESULTS", tmp_path / "results")
+    monkeypatch.setattr(gold, "load_entries", lambda limit=None: [
+        {"entry_id": "a", "title": "A", "facts": [], "prose_links": [],
+         "followed_from": [], "mentioned_in": []},
+    ])
+    (tmp_path / "extraction").mkdir()
+    (tmp_path / "extraction" / "gold.csv").write_text(
+        "entry_id,kind,subject,relation,object,evidence,notes\n"
+        "a,relation,Abulurd Harkonnen,HAS_FATHER,Quentin Butler,,\n"
+        "a,relation,Abulurd Harkonnen,HAS_MENTOR,Vorian Atreides,,\n"
+        "a,entity,Lankiveil,,,\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "llm").mkdir()
+    (tmp_path / "llm" / "a.json").write_text(json.dumps({
+        "entry_id": "a", "model": "m1",
+        "relations": [
+            {"subject": "Abulurd Harkonnen", "relation": "HAS_FATHER", "object": "Quentin Butler"},
+            {"subject": "Abulurd", "relation": "HAS_FATHER", "object": "Quentin Butler"},
+        ],
+    }), encoding="utf-8")
+
+    check = gold.check_extraction()
+    assert check["ok"] is True and check["filled_rows"] == 3
+
+    result = gold.score_extraction()
+    # relations: gold 2, pred 2, one exact triple matches -> P=R=F1=0.5
+    assert result["relations"]["tp"] == 1
+    assert result["relations"]["precision"] == 0.5
+    assert result["relations"]["recall"] == 0.5
+    # entities: gold {abulurd harkonnen, quentin butler, vorian atreides, lankiveil}
+    assert result["entities"]["gold"] == 4
+    assert result["models"] == {"m1": 1}
+
+
+def test_check_extraction_flags_bad_relations(tmp_path, monkeypatch):
+    monkeypatch.setattr(gold.config, "GOLD", tmp_path)
+    monkeypatch.setattr(gold, "load_entries", lambda limit=None: [
+        {"entry_id": "a", "title": "A", "facts": [], "prose_links": [],
+         "followed_from": [], "mentioned_in": []},
+    ])
+    (tmp_path / "extraction").mkdir()
+    (tmp_path / "extraction" / "gold.csv").write_text(
+        "entry_id,kind,subject,relation,object,evidence,notes\n"
+        "a,relation,X,BEST_FRIENDS,Y,,\n"
+        "a,relation,X,HAS_FATHER,Y,,\n"
+        "a,relation,X,HAS_FATHER,Y,,\n",
+        encoding="utf-8",
+    )
+    check = gold.check_extraction()
+    assert check["ok"] is False
+    assert "relation not in enum: BEST_FRIENDS" in check["problems"]
+    assert check["problems"]["duplicate triple"] == 1
+
+
+def test_extract_sheets_all_entries_by_default(tmp_path, monkeypatch):
+    monkeypatch.setattr(gold.config, "GOLD", tmp_path)
+    monkeypatch.setattr(gold, "load_entries", lambda limit=None: [
+        {"entry_id": f"e{i}", "title": f"E{i}", "facts": [], "prose_links": [],
+         "followed_from": [], "mentioned_in": []} for i in range(5)
+    ])
+    result = gold.extract_sheets()
+    rows = gold.read_csv("extraction/gold.csv")
+    assert result["entries"] == 5 and rows[0]["entry_id"] == "e0"
+    with pytest.raises(SystemExit):
+        gold.extract_sheets()
+    forced = gold.extract_sheets(limit=2, force=True)
+    assert forced["entries"] == 2
