@@ -46,16 +46,17 @@ def test_extract_relations_strips_think_block():
     import json as _json
 
     client = FakeCompletion(["<think>reasoning</think>" + _json.dumps(_relations_payload())])
-    payload, raw = llm.extract_relations(client, [{"role": "user", "content": "x"}])
+    payload, diag = llm.extract_relations(client, [{"role": "user", "content": "x"}])
     assert payload["relations"][0]["relation"] == "HAS_MENTOR"
     assert client.calls[0]["extra_body"] == {"think": False}
+    assert diag["raw_repr"].startswith("'<think>")
 
 
 def test_extract_relations_retries_when_thinking_ate_the_budget():
     import json as _json
 
     client = FakeCompletion(["<think>unfinished", _json.dumps(_relations_payload())])
-    payload, raw = llm.extract_relations(client, [{"role": "user", "content": "x"}])
+    payload, diag = llm.extract_relations(client, [{"role": "user", "content": "x"}])
     assert payload["relations"]
     assert len(client.calls) == 2
 
@@ -73,7 +74,7 @@ def test_extract_relations_falls_back_when_think_rejected():
             return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content='{"relations": []}'))])
 
     server = Server()
-    payload, raw = llm.extract_relations(server, [{"role": "user", "content": "x"}])
+    payload, diag = llm.extract_relations(server, [{"role": "user", "content": "x"}])
     assert payload == {"relations": []}
     # variant 1 (think) rejected, variant 2 (json only) accepted; plain never needed
     assert [("extra_body" in c) for c in server.calls] == [True, False]

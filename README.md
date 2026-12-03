@@ -129,6 +129,7 @@ Set these in `.env` (see `.env.example`); CLI flags override where available.
 | `RERANK_ENABLED` | `false` | cross-encoder rerank (`ask --rerank/--no-rerank`) |
 | `RERANK_MODEL` | `BAAI/bge-reranker-base` | reranker model |
 | `LLM_MODEL` | `qwen3:1.7b` | extraction and generator |
+| `ENRICH_MODEL` | `LLM_MODEL` | extraction model for `enrich`; use a non-thinking model |
 | `RAGAS_JUDGE_MODEL` | `qwen3:8b` | RAGAS judge, must differ from the generator |
 | `GOLD_ANNOTATOR_A_MODEL` | `qwen3:1.7b` | gold-set annotator A |
 | `GOLD_ANNOTATOR_B_MODEL` | `qwen3:4b` | gold-set annotator B (independent) |

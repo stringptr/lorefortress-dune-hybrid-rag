@@ -52,21 +52,37 @@ def _request(client: OpenAI, messages: list[dict], max_tokens: int):
     ):
         try:
             return client.chat.completions.create(
-                model=config.LLM_MODEL, messages=messages, temperature=0, max_tokens=max_tokens, **kwargs
+                model=config.ENRICH_MODEL, messages=messages, temperature=0, max_tokens=max_tokens, **kwargs
             )
         except Exception:  # noqa: BLE001 - older servers reject response_format/think
             continue
     raise RuntimeError("LLM endpoint rejected every request variant")
 
 
-def extract_relations(client: OpenAI, messages: list[dict], attempts: int = 2) -> tuple[dict, str]:
+def _response_diag(response) -> dict:
+    """Where did the tokens go? Recorded into the cache when a page yields nothing."""
+    choice = response.choices[0]
+    message = choice.message
+    reasoning = getattr(message, "reasoning_content", None) or getattr(message, "thinking", None)
+    usage = getattr(response, "usage", None)
+    return {
+        "finish_reason": getattr(choice, "finish_reason", None),
+        "completion_tokens": getattr(usage, "completion_tokens", None) if usage else None,
+        "reasoning_chars": len(reasoning) if isinstance(reasoning, str) else None,
+        "raw_repr": repr(message.content)[:300],
+    }
+
+
+def extract_relations(client: OpenAI, messages: list[dict], attempts: int = 2) -> tuple[dict, dict]:
     """One page of relations; retries when thinking consumed the response budget.
 
-    Returns (payload, raw) so callers can diagnose empty or unparseable output.
+    Returns (payload, diagnostics) so callers can diagnose empty or unparseable output.
     """
-    raw = ""
+    diag: dict = {}
     for _ in range(attempts):
-        raw = _strip_think(_request(client, messages, max_tokens=1024).choices[0].message.content)
+        response = _request(client, messages, max_tokens=1024)
+        diag = _response_diag(response)
+        raw = _strip_think(response.choices[0].message.content)
         payload: dict = {}
         if raw:
             try:
@@ -76,8 +92,8 @@ def extract_relations(client: OpenAI, messages: list[dict], attempts: int = 2) -
             except json.JSONDecodeError:
                 pass
         if raw:
-            return payload, raw
-    return {}, raw
+            return payload, diag
+    return {}, diag
 
 
 def validate_relations(payload: dict, body_text: str) -> tuple[list[dict], list[dict]]:
@@ -128,7 +144,7 @@ def enrich(limit: int | None = None, force: bool = False) -> dict:
 
     processed = cached = 0
     total_valid = total_rejected = 0
-    progress.log(f"enrich: {len(entries)} entries with {config.LLM_MODEL}")
+    progress.log(f"enrich: {len(entries)} entries with {config.ENRICH_MODEL}")
     tracker = progress.bar(entries, len(entries), "enrich")
     for entry in tracker:
         path = config.LLM_CACHE / f"{entry['entry_id']}.json"
@@ -138,18 +154,18 @@ def enrich(limit: int | None = None, force: bool = False) -> dict:
             continue
 
         messages = build_messages(entry)
-        payload, raw = extract_relations(client, messages)
+        payload, diag = extract_relations(client, messages)
 
         valid, rejected = validate_relations(payload, entry["body_text"])
-        if not valid and not any("raw_preview" in r for r in rejected):
-            rejected.append({"reason": "empty or unparseable model output", "raw_preview": raw[:300]})
+        if not valid:
+            rejected.append({"reason": "empty or unparseable model output", **diag})
         total_valid += len(valid)
         total_rejected += len(rejected)
         path.write_text(
             json.dumps(
                 {
                     "entry_id": entry["entry_id"],
-                    "model": config.LLM_MODEL,
+                    "model": config.ENRICH_MODEL,
                     "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                     "relations": valid,
                     "rejected": rejected,
