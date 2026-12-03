@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -131,3 +132,22 @@ def test_compare_results_reads_summaries(tmp_path, monkeypatch):
     assert len(rows) == 1
     assert rows[0]["file"] == "bm25.summary.json"
     assert rows[0]["mrr"] == 0.75
+
+
+def test_ragas_load_rows_and_build_samples(tmp_path):
+    from scripts import ragas_eval
+
+    path = tmp_path / "r.jsonl"
+    good = {
+        "question": "Who?", "answer": "Paul", "gold_answer": "Paul Atreides",
+        "context_texts": ["c1", "c2"],
+    }
+    path.write_text(
+        json.dumps(good) + "\n"
+        + json.dumps({"question": "x", "answer": "", "context_texts": []}) + "\n",
+        encoding="utf-8",
+    )
+    rows = ragas_eval.load_rows(str(path))
+    assert rows == [good]
+    samples = ragas_eval.build_samples(rows)
+    assert samples[0].user_input == "Who?" and samples[0].retrieved_contexts == ["c1", "c2"]

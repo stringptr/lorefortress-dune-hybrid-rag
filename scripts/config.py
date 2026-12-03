@@ -35,10 +35,14 @@ RERANK_MODEL = os.getenv("RERANK_MODEL", "BAAI/bge-reranker-base")
 
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "ollama")
+# Native Ollama API (no /v1) for things like RAGAS embeddings
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:7b-instruct")
 # Extraction can use a cheaper non-thinking model than the generator
 ENRICH_MODEL = os.getenv("ENRICH_MODEL") or LLM_MODEL
 RAGAS_JUDGE_MODEL = os.getenv("RAGAS_JUDGE_MODEL", "qwen3:8b")
+# Answer relevancy embeds question/answer pairs; any ollama embedding model works
+RAGAS_EMBED_MODEL = os.getenv("RAGAS_EMBED_MODEL", "nomic-embed-text")
 
 # Gold-set annotation roles (any Ollama/OpenAI-compatible model)
 GOLD_ANNOTATOR_A_MODEL = os.getenv("GOLD_ANNOTATOR_A_MODEL", "qwen3:1.7b")
