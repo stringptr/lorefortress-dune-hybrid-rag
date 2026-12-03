@@ -150,7 +150,8 @@ export default function Evaluate({ onSelect }) {
         <label className="toggle">
           <input
             type="checkbox"
-            checked={judge}
+            checked={generate && judge}
+            disabled={!generate}
             onChange={(event) => setJudge(event.target.checked)}
           />
           Judge
