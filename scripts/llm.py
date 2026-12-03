@@ -10,8 +10,8 @@ from . import config, progress, relations
 from .parse import load_entries
 
 SYSTEM_PROMPT = """You extract factual relations from a Dune lore encyclopedia entry.
-Return JSON only, shaped {"relations": [{"subject": str, "relation": str, "object": str,
-"evidence": str, "confidence": float, "section": str}]}.
+Return JSON only, shaped {{"relations": [{{"subject": str, "relation": str, "object": str,
+"evidence": str, "confidence": float, "section": str}}]}}.
 
 Rules:
 - subject and object are named entities (people, houses, planets, events, factions, things).

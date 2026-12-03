@@ -1,6 +1,21 @@
-from scripts.llm import validate_relations
+from scripts.llm import build_messages, validate_relations
 
 BODY = "Abulurd was mentored by Vorian Atreides. He was the son of Quentin Butler."
+
+ENTRY = {
+    "entry_id": "abulurd-harkonnen",
+    "title": "Abulurd Harkonnen",
+    "url": "https://www.loremfortress.test/dune/abulurd-harkonnen",
+    "body_text": BODY,
+}
+
+
+def test_build_messages_formats_the_prompt():
+    messages = build_messages(ENTRY)
+    system = messages[0]["content"]
+    assert '{"relations"' in system
+    assert "PARTICIPATED_IN" in system
+    assert "Abulurd Harkonnen" in messages[1]["content"]
 
 
 def test_valid_relation_requires_verbatim_evidence():
