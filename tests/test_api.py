@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 pytest.importorskip("fastapi")
@@ -80,6 +82,34 @@ def test_entry_detail_returns_graph_data(monkeypatch):
     assert body["title"] == "Arrakis"
     assert body["facts"][0]["key"] == "Type"
     assert body["outgoing"][0]["entry_id"] == "paul-atreides"
+    assert body["body_available"] is False
+    assert body["sections"] == []
+
+
+def test_load_wiki_reads_parsed_entries(monkeypatch, tmp_path):
+    row = {
+        "entry_id": "arrakis",
+        "lead": "A desert planet.",
+        "tldr": "TL;DR dry.",
+        "sections": [{"heading": "Geography", "text": "Sand and worms."}],
+        "faq": [{"question": "Who rules?", "answer": "The Fremen."}],
+        "sources": [{"name": "Dune", "description": "Frank Herbert, 1965"}],
+    }
+    (tmp_path / "entries.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+    monkeypatch.setattr(main.config, "PARSED", tmp_path)
+
+    body = main.load_wiki("arrakis")
+
+    assert body["body_available"] is True
+    assert body["sections"][0]["heading"] == "Geography"
+    assert body["faq"][0]["question"] == "Who rules?"
+    assert main.load_wiki("unknown")["body_available"] is False
+
+
+def test_load_wiki_missing_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(main.config, "PARSED", tmp_path)
+
+    assert main.load_wiki("arrakis")["body_available"] is False
 
 
 def test_missing_entry_returns_404(monkeypatch):
@@ -140,6 +170,63 @@ def test_categories_endpoint_returns_counts(monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == [{"name": "Planets", "count": 3}]
+
+
+def test_graph_endpoint_returns_nodes_and_edges(monkeypatch):
+    seen = []
+
+    def fake(cypher, limit=20, params=None):
+        seen.append(cypher)
+        if "UNWIND $ids" in cypher:
+            return [{"source": "a", "target": "b", "type": "MENTIONS", "kind": None, "count": 2}]
+        return [
+            {"id": "a", "title": "Arrakis", "degree": 5, "category": "Planets"},
+            {"id": "b", "title": "Paul", "degree": 3, "category": "Characters"},
+        ]
+
+    monkeypatch.setattr(main, "run_query", fake)
+
+    response = client.get("/api/graph?limit=10")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [node["id"] for node in body["nodes"]] == ["a", "b"]
+    assert body["edges"][0]["type"] == "MENTIONS"
+    assert body["truncated"] is False
+
+
+def test_graph_seed_uses_depth_and_reports_truncation(monkeypatch):
+    calls = []
+
+    def fake(cypher, limit=20, params=None):
+        calls.append((cypher, params))
+        if "UNWIND $ids" in cypher:
+            return []
+        return [{"id": str(i), "title": f"E{i}", "degree": 0, "category": None} for i in range(11)]
+
+    monkeypatch.setattr(main, "run_query", fake)
+
+    response = client.get("/api/graph?seed=arrakis&depth=2&limit=10")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["truncated"] is True
+    assert len(body["nodes"]) == 10
+    cypher, params = calls[0]
+    assert "*0..2" in cypher
+    assert params["seed"] == "arrakis"
+
+
+def test_graph_failure_maps_to_503(monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("neo4j down")
+
+    monkeypatch.setattr(main, "run_query", boom)
+
+    response = client.get("/api/graph")
+
+    assert response.status_code == 503
+    assert "neo4j down" in response.json()["detail"]
 
 
 RETRIEVED = {

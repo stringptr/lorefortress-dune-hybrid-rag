@@ -20,6 +20,8 @@ MODE_PATTERN = "^(rag|closed-book)$"
 
 app = FastAPI(title="Dune Lore Retrieval", version="0.1.0")
 
+_wiki_cache: dict = {"key": None, "entries": {}}
+
 
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=500)
@@ -47,6 +49,21 @@ class Fact(BaseModel):
     value: str
 
 
+class Section(BaseModel):
+    heading: str
+    text: str
+
+
+class Faq(BaseModel):
+    question: str
+    answer: str
+
+
+class Source(BaseModel):
+    name: str
+    description: str | None = None
+
+
 class Relation(BaseModel):
     relation: str
     title: str
@@ -69,6 +86,11 @@ class EntryDetail(BaseModel):
     facts: list[Fact]
     outgoing: list[Relation]
     incoming: list[Relation]
+    tldr: str | None = None
+    sections: list[Section] = []
+    faq: list[Faq] = []
+    sources: list[Source] = []
+    body_available: bool = False
 
 
 class EntrySummary(BaseModel):
@@ -86,6 +108,27 @@ class CategorySummary(BaseModel):
 class EntryList(BaseModel):
     total: int
     entries: list[EntrySummary]
+
+
+class GraphNode(BaseModel):
+    id: str
+    title: str
+    category: str | None = None
+    degree: int = 0
+
+
+class GraphEdge(BaseModel):
+    source: str
+    target: str
+    type: str
+    kind: str | None = None
+    count: int | None = None
+
+
+class GraphResponse(BaseModel):
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]
+    truncated: bool = False
 
 
 class AskRequest(BaseModel):
@@ -207,6 +250,73 @@ RETURN c.name AS name, count(e) AS count
 ORDER BY count DESC, name
 """
 
+GRAPH_NODES_QUERY = """
+MATCH (e:Entry)
+WHERE $category = '' OR (e)-[:IN_CATEGORY]->(:Category {name: $category})
+OPTIONAL MATCH (e)-[r:MENTIONS|RELATED_TO]-(:Entry)
+WITH e, count(r) AS degree
+ORDER BY degree DESC, e.title
+LIMIT $limit
+OPTIONAL MATCH (e)-[:IN_CATEGORY]->(c:Category)
+WITH e, degree, head(collect(DISTINCT c.name)) AS category
+RETURN e.entry_id AS id, e.title AS title, degree, category
+"""
+
+GRAPH_EGO_QUERY = """
+MATCH (s:Entry {{entry_id: $seed}})
+MATCH (s)-[:MENTIONS|RELATED_TO*0..{depth}]-(n:Entry)
+WHERE $category = '' OR (n)-[:IN_CATEGORY]->(:Category {{name: $category}})
+WITH DISTINCT n
+OPTIONAL MATCH (n)-[r:MENTIONS|RELATED_TO]-(:Entry)
+WITH n, count(r) AS degree
+ORDER BY degree DESC, n.title
+LIMIT $limit
+OPTIONAL MATCH (n)-[:IN_CATEGORY]->(c:Category)
+WITH n, degree, head(collect(DISTINCT c.name)) AS category
+RETURN n.entry_id AS id, n.title AS title, degree, category
+"""
+
+GRAPH_EDGES_QUERY = """
+UNWIND $ids AS id
+MATCH (a:Entry {entry_id: id})-[r:MENTIONS|RELATED_TO]->(b:Entry)
+WHERE b.entry_id IN $ids
+RETURN a.entry_id AS source, b.entry_id AS target, type(r) AS type,
+       r.kind AS kind, r.count AS count
+"""
+
+
+def load_wiki(entry_id: str) -> dict:
+    """Prose lives only in the parsed JSONL, not in Neo4j."""
+    path = config.PARSED / "entries.jsonl"
+    empty = {
+        "body_available": False,
+        "tldr": None,
+        "sections": [],
+        "faq": [],
+        "sources": [],
+    }
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return empty
+
+    if _wiki_cache["key"] != (str(path), mtime):
+        rows = [
+            json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
+        ]
+        _wiki_cache.update(key=(str(path), mtime), entries={row["entry_id"]: row for row in rows})
+
+    row = _wiki_cache["entries"].get(entry_id)
+    if row is None:
+        return empty
+    return {
+        "body_available": True,
+        "tldr": row.get("tldr") or None,
+        "sections": row.get("sections") or [],
+        "faq": row.get("faq") or [],
+        "sources": row.get("sources") or [],
+    }
+
 
 def load_entry_detail(entry_id: str, limit: int = 50) -> dict | None:
     rows = run_query(ENTRY_QUERY, params={"entry_id": entry_id})
@@ -218,6 +328,7 @@ def load_entry_detail(entry_id: str, limit: int = 50) -> dict | None:
         "facts": run_query(FACTS_QUERY, params={"entry_id": entry_id}),
         "outgoing": run_query(OUTGOING_QUERY, limit=limit, params={"entry_id": entry_id}),
         "incoming": run_query(INCOMING_QUERY, limit=limit, params={"entry_id": entry_id}),
+        **load_wiki(entry_id),
     }
 
 
@@ -430,3 +541,31 @@ def categories_endpoint() -> list[CategorySummary]:
     except Exception as exc:  # noqa: BLE001 - Neo4j bisa mati kapan saja
         raise HTTPException(status_code=503, detail=f"Graph tidak bisa dibaca: {exc}") from exc
     return [CategorySummary(**row) for row in rows]
+
+
+@app.get("/api/graph", response_model=GraphResponse)
+def graph_endpoint(
+    seed: str = "",
+    depth: int = Query(default=1, ge=1, le=2),
+    limit: int = Query(default=150, ge=10, le=400),
+    category: str = "",
+) -> GraphResponse:
+    try:
+        if seed:
+            query = GRAPH_EGO_QUERY.format(depth=depth)
+            nodes = run_query(query, limit=limit + 1, params={"seed": seed, "category": category})
+        else:
+            nodes = run_query(
+                GRAPH_NODES_QUERY, limit=limit + 1, params={"category": category}
+            )
+        truncated = len(nodes) > limit
+        nodes = nodes[:limit]
+        ids = [node["id"] for node in nodes]
+        edges = run_query(GRAPH_EDGES_QUERY, params={"ids": ids}) if ids else []
+    except Exception as exc:  # noqa: BLE001 - Neo4j bisa mati kapan saja
+        raise HTTPException(status_code=503, detail=f"Graph tidak bisa dibaca: {exc}") from exc
+    return GraphResponse(
+        nodes=[GraphNode(**node) for node in nodes],
+        edges=[GraphEdge(**edge) for edge in edges],
+        truncated=truncated,
+    )
