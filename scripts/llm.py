@@ -19,6 +19,7 @@ Rules:
 - evidence MUST be a verbatim sentence copied from the entry text.
 - confidence is 0.0-1.0; omit anything you cannot support with evidence.
 - Keep relations explicit: no invented facts, no transitive guesses.
+- Use compact JSON with no indentation or extra whitespace.
 - Return at most 30 relations. Use an empty list when nothing is supported."""
 
 
@@ -80,7 +81,7 @@ def extract_relations(client: OpenAI, messages: list[dict], attempts: int = 2) -
     """
     diag: dict = {}
     for _ in range(attempts):
-        response = _request(client, messages, max_tokens=1024)
+        response = _request(client, messages, max_tokens=3000)
         diag = _response_diag(response)
         raw = _strip_think(response.choices[0].message.content)
         payload: dict = {}
