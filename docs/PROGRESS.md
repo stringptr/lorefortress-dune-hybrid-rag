@@ -611,3 +611,133 @@ Menambah empat hal. Tab Evaluasi punya tombol "Bandingkan metode" yang menjalank
 
 **File yang diubah:**
 - `api/main.py`, `scripts/generate.py`, `web/src/App.jsx`, `web/src/Ask.jsx`, `web/src/Evaluate.jsx`, `web/src/styles.css`, `tests/test_api.py`, `tests/test_generate.py`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 19:25 - Artikel wiki dari prosa hasil parse
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Panel detail entri diubah menjadi halaman artikel penuh. `GET /api/entry/{entry_id}` sekarang juga mengembalikan `tldr`, `sections`, `faq`, `sources`, dan `body_available` dari `data/parsed/entries.jsonl`. Artikel menampilkan daftar isi, isi per bagian, FAQ, sumber, fact card, relasi, dan peta relasi. Tab lain tetap ada, dan tombol Kembali mengembalikan tab sebelumnya.
+
+**Catatan:**
+- Prosa hanya ada di `entries.jsonl`, bukan di Neo4j. Loader menyimpan seluruh file di memori dan memuat ulang hanya kalau pasangan path dan mtime berubah.
+- Kalau file hasil parse tidak ada, endpoint tetap 200 dengan `body_available: false`; UI menyarankan menjalankan `hybridrag parse`.
+- Tautan antar entri tidak dirender inline karena teks hasil parse tidak menyimpan posisi anchor. Navigasi tetap lewat daftar relasi.
+- `lead` tidak dikirim karena isinya sama dengan `description`.
+
+**Hasil:**
+- `pytest`: 99 lulus, 5 skip (3 test baru untuk loader wiki).
+- `npm run build`: sukses, 269,9 kB JS.
+- Uji live artikel belum dilakukan karena Neo4j tidak berjalan.
+
+**Temuan:**
+- Bagian `intro` sering mengulang ringkasan dengan kalimat lebih panjang, jadi ringkasan dan intro bisa terlihat mirip.
+- Cache memuat seluruh 433 entri (6,6 MB JSON); cukup untuk UI lokal, tapi bukan pola untuk dataset jauh lebih besar.
+
+**File yang diubah:**
+- `api/main.py`, `web/src/App.jsx`, `web/src/EntryDetail.jsx`, `web/src/styles.css`, `tests/test_api.py`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 19:25 - Peta graf global dan fokus entri
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Menambahkan `GET /api/graph` dengan parameter `seed`, `depth`, `limit`, dan `category`. Tanpa `seed` endpoint mengembalikan entri berderajat tertinggi beserta relasi antar mereka; dengan `seed` mengembalikan ego network 1 sampai 2 hop. Tab **Peta** menggambar hasilnya dengan `d3-force`: pan, tombol zoom, filter kategori dan tipe relasi, batas entri, hover menyorot tetangga, dan klik node membuka artikel. Artikel punya tombol "Lihat di peta" yang mengisi `seed`.
+
+**Catatan:**
+- Node diambil `limit + 1` supaya `truncated` bisa dilaporkan tanpa query hitung terpisah.
+- Edge hanya diambil kalau kedua ujungnya masuk himpunan node, jadi hasil selalu konsisten dengan yang tampil.
+- Layout dihitung sinkron 260 tick, tanpa animasi, supaya render deterministik dan sederhana.
+- `d3-force` adalah dependensi baru; rendering tetap SVG manual.
+- Graf penuh berisi 433 entri dan 6.418 tautan prosa, jadi batas node default 150.
+
+**Hasil:**
+- `pytest`: 99 lulus, 5 skip (3 test baru untuk endpoint graph, termasuk truncation dan error 503).
+- `npm run build`: sukses, 269,9 kB JS (85,2 kB gzip).
+- Uji live belum dilakukan karena Neo4j tidak berjalan; sintaks Cypher belum diverifikasi terhadap database sungguhan.
+
+**Temuan:**
+- SVG dengan 150 node masih wajar. Kalau batas dinaikkan mendekati 400 dan interaksi terasa berat, edge perlu dipindah ke canvas.
+- Query ego memakai variable-length path, jadi kedalaman dibatasi 2 lewat validasi Pydantic.
+
+**File yang diubah:**
+- `api/main.py`, `web/src/App.jsx`, `web/src/Graph.jsx` (baru), `web/src/EntryDetail.jsx`, `web/src/styles.css`, `web/package.json`, `web/package-lock.json`, `tests/test_api.py`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 19:25 - Statistik per jawaban di tab Tanya
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Tab Tanya menampilkan pertanyaan sebagai bubble dan jawaban sebagai kartu, lalu kartu statistik berisi metode, mode, `top_k`, `depth`, rerank, jumlah entri, sitasi, chunk konteks, ukuran konteks dalam karakter dan perkiraan token, panjang jawaban, total waktu, dan rincian waktu per tahap.
+
+**Catatan:**
+- Semua angka dihitung dari respons `/api/ask` yang sudah ada, tidak ada endpoint atau field baru.
+- Total waktu adalah jumlah seluruh nilai `timings` karena tahap retrieval, context, dan LLM berjalan berurutan tanpa tumpang tindih.
+- Perkiraan token memakai karakter dibagi 4, hanya indikator kasar.
+
+**Hasil:**
+- `npm run build`: sukses.
+- Uji live menunggu Qdrant, Neo4j, dan model LLM siap.
+
+**Temuan:**
+- Respons `/api/ask` tidak membawa skor per entri, jadi statistik belum bisa menampilkan sebaran skor retrieval.
+
+**File yang diubah:**
+- `web/src/Ask.jsx`, `web/src/styles.css`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 20:27 - Menjalankan stack lokal dan memperbaiki jawaban hybrid kosong
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Menjalankan Neo4j dan Qdrant lokal, mengisi graf dan vektor, lalu memperbaiki jawaban hybrid yang kosong karena model thinking menghabiskan seluruh `max_tokens`.
+
+**Catatan:**
+- Qdrant dijalankan manual tanpa reservasi GPU karena `nvidia-container-toolkit` tidak terpasang; compose tetap meminta `nvidia.com/gpu=all`.
+- Ollama memakai instance host di `127.0.0.1:11434` yang sudah punya `qwen3:1.7b`, bukan service compose.
+- `.env.example` diubah dari `localhost` ke `127.0.0.1` karena `localhost` resolve ke `::1` sedangkan Qdrant hanya listen IPv4.
+- `.env` lokal dibuat dari contoh dengan password Neo4j minimal 8 karakter; file ini gitignored.
+- `_chat` sekarang menggandakan `max_tokens` (400 menjadi 800) saat percobaan pertama menghasilkan konten kosong.
+
+**Hasil:**
+- `hybridrag load`: 433 Entry, 1.245 Fact, 147 Source, 50 Entity, 33 Category, 9 Author.
+- `hybridrag embed`: 4.930 chunk, 768 dimensi, 4.930 point di koleksi `chunks`.
+- `pytest`: 104 lulus.
+- `/api/ask` hybrid untuk "Who rules Arrakis?" mengembalikan jawaban tidak kosong.
+- `/api/entry/arrakis` mengembalikan 7 bagian, 5 FAQ, 36 relasi keluar, 50 masuk.
+
+**Temuan:**
+- qwen3:1.7b tetap memakai seluruh 400 token untuk thinking meski `/no_think` dan `response_format` aktif; budget 800 cukup.
+- Graph global dengan `limit=20` menghasilkan 310 edge karena semua edge antar node diambil; perlu diperhatikan saat limit besar.
+
+**File yang diubah:**
+- `scripts/generate.py`, `tests/test_generate.py`, `.env.example`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 21:24 - Reskin UI Dune: Awakening dan sidebar
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Mengganti shell tab horizontal dengan sidebar kiri tetap berisi wordmark, lima bagian navigasi bernomor, dan status layanan, lalu menyelaraskan tema visual dengan nuansa Dune: Awakening: gelap, pasir, emas, tipografi kapital berjarak lebar, sudut tegas, dan garis tipis. Layout mobile memakai topbar dengan drawer. Latar diberi atmosfer gurun: haze hangat, butiran debu bergerak lambat, grain halus, siluet bukit pasir, dan panel semi-transparan dengan blur agar latar terlihat samar.
+
+**Catatan:**
+- Tidak menyalin aset atau halaman duneawakening.com; hanya palet, tipografi, dan ritme layout. Siluet bukit pasir digambar sendiri sebagai SVG.
+- Animasi debu berhenti saat `prefers-reduced-motion: reduce`.
+- Font Barlow Condensed dan Inter dimuat dari Google Fonts dengan fallback system.
+- Tab aktif tetap membersihkan entri terpilih; URL state (`tab`, `q`, `entry`, `seed`) tidak berubah.
+- `Graph.jsx` memakai palet node baru dan label hanya tampil saat hover bila node lebih dari 80, agar graf 150 entri tidak penuh teks.
+- Tidak ada perubahan backend.
+
+**Hasil:**
+- `npm run build`: sukses, 39 modul, 272,75 kB JS (86,19 kB gzip).
+- Screenshot 1440px untuk kelima bagian dan halaman artikel, serta 390px untuk mobile, sudah diperiksa.
+- Tidak ada error React di console saat memuat setiap bagian.
+
+**Temuan:**
+- Aturan `.browse-filters input { width: 100% }` ikut mengenai checkbox sehingga Rerank/Jawab/Judge bertumpuk; diperbaiki dengan `width: auto` khusus checkbox.
+- Select filter memakai `width: 100%` dan memaksa satu kontrol per baris; sekarang select punya lebar tetap di desktop dan penuh di mobile.
+- `.facts` dibatasi `max-height: 15rem` sehingga baris fakta terakhir terpotong di infobox artikel; batas tinggi dihapus.
+- Node tanpa garis tepi menyatu saat graf padat; ditambah stroke gelap agar batas node terbaca.
+
+**File yang diubah:**
+- `web/src/App.jsx`, `web/src/styles.css`, `web/src/Graph.jsx`, `web/src/Ask.jsx`, `web/index.html`, `README.md`, `docs/PROGRESS.md`
