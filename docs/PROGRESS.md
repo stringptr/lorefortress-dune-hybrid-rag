@@ -444,3 +444,20 @@ Rerun hybrid dengan judge terkalibrasi membuktikan perubahan diterapkan (2 verdi
 
 **File yang diubah:**
 - `scripts/llm.py`, `tests/test_llm_schema.py`
+
+## 2026-12-03 - 20:21 - enrich: think=false dan retry untuk model ekstraksi
+
+**Commit:** 201a1a2
+
+**Deskripsi:**
+34 cache enrich pertama semuanya kosong ("missing relations list") karena model ekstraksi Qwen3.5-2B (thinking) menghabiskan budget di reasoning, dan `scripts/llm.py` belum punya proteksi apa pun. Ekstraksi kini: request `think:false` via `extra_body` dengan fallback bertingkat (json -> plain), strip blok `<think>` tertutup maupun tidak, retry sekali saat konten kosong, `max_tokens=1024`, dan teks halaman dipotong 12000->9000 karakter agar JSON 30 relasi muat di context window.
+
+**Catatan:**
+- Cache kosong harus ditimpa dengan `enrich --force` (tanpa --force akan di-skip).
+- Alternatif model: qwen2.5:1.5b/3b non-thinking bebas masalah ini.
+
+**Hasil:**
+- Unit test: 90 lulus, 3 integration skip (3 test baru).
+
+**File yang diubah:**
+- `scripts/llm.py`, `tests/test_llm_schema.py`
