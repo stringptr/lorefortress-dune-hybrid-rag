@@ -461,3 +461,20 @@ Rerun hybrid dengan judge terkalibrasi membuktikan perubahan diterapkan (2 verdi
 
 **File yang diubah:**
 - `scripts/llm.py`, `tests/test_llm_schema.py`
+
+## 2026-12-03 - 20:31 - Context window ollama dan diagnosa raw enrich
+
+**Commit:** 8bc7fb8
+
+**Deskripsi:**
+Cache enrich tetap kosong meski think:false terkirim. Tersangka utama: context window default Ollama 4096 token - prompt ekstraksi ~3k token menyisakan terlalu sedikit ruang output untuk model thinking, dan template GGUF impor (hf.co/unsloth) bisa mengabaikan field think. compose.yaml kini menyetel OLLAMA_CONTEXT_LENGTH=8192 (perlu restart container), dan cache enrich kini menyimpan raw_preview konten model ketika halaman tidak menghasilkan relasi, sehingga kegagalan berikutnya self-diagnosing.
+
+**Catatan:**
+- Jalankan `podman compose up -d ollama` lalu `enrich --force`.
+- Kalau raw_preview memperlihatkan blok <think> panjang atau output terpotong, model ekstraksi paling praktis adalah qwen2.5:1.5b/3b non-thinking.
+
+**Hasil:**
+- Unit test: 90 lulus, 3 integration skip (signature extract_relations berubah jadi (payload, raw)).
+
+**File yang diubah:**
+- `scripts/llm.py`, `tests/test_llm_schema.py`, `compose.yaml`
