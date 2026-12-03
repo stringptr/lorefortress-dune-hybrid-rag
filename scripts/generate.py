@@ -31,7 +31,7 @@ NO_CONTEXT = "I don't know from the given context."
 MODES = ("rag", "closed-book")
 
 
-def build_context(chunks: list[dict], max_chars: int = 6000) -> str:
+def build_context(chunks: list[dict], max_chars: int = 6000, triples: list[dict] | None = None) -> str:
     blocks: list[str] = []
     used = 0
     for index, chunk in enumerate(chunks, 1):
@@ -43,6 +43,14 @@ def build_context(chunks: list[dict], max_chars: int = 6000) -> str:
             break
         blocks.append(block)
         used += len(block)
+    if triples:
+        lines = [
+            f"- {t['subject']} -[{t['relation']}"
+            + (f": {t['key']}" if t.get("key") else "")
+            + f"]-> {t['target']}"
+            for t in triples
+        ]
+        blocks.append("Graph relations:\n" + "\n".join(lines))
     return "\n\n".join(blocks)
 
 
@@ -101,11 +109,12 @@ def generate(
     client: OpenAI | None = None,
     model: str | None = None,
     max_chars: int = 6000,
+    triples: list[dict] | None = None,
 ) -> dict:
     if mode not in MODES:
         raise SystemExit(f"--mode must be one of {', '.join(MODES)}")
     chunks = [] if mode == "closed-book" else (chunks or [])
-    context = build_context(chunks, max_chars)
+    context = build_context(chunks, max_chars, triples)
     citations: list[str] = []
     for chunk in chunks:
         entry_id = chunk.get("entry_id", "")
@@ -151,6 +160,7 @@ def answer(
     bm25=None,
     client: OpenAI | None = None,
     retrieved: dict | None = None,
+    with_triples: bool = False,
 ) -> dict:
     if mode not in MODES:
         raise SystemExit(f"--mode must be one of {', '.join(MODES)}")
@@ -187,9 +197,16 @@ def answer(
         result["citations"] = []
         result["contexts"] = []
         return result
+
+    triples: list[dict] = []
+    if with_triples:
+        try:
+            triples = retrieval.graph_triples(result["retrieved"], depth=depth)
+        except Exception as exc:  # noqa: BLE001 - prose context still works without the graph
+            result["triples_error"] = f"{type(exc).__name__}: {exc}"
     result["timings"]["context_s"] = round(time.perf_counter() - started, 4)
 
-    generated = generate(text, chunks, mode=mode, client=client, max_chars=max_chars)
+    generated = generate(text, chunks, mode=mode, client=client, max_chars=max_chars, triples=triples)
     llm_timings = generated.pop("timings", {})
     result.update(generated)
     result["timings"].update(llm_timings)

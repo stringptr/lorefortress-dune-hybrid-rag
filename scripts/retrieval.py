@@ -140,6 +140,32 @@ def graph_entries(
         driver.close()
 
 
+def graph_triples(entry_ids: list[str], depth: int = 2, limit: int = 60) -> list[dict]:
+    """Edges reachable from retrieved entries: the graph's answer surface for path questions."""
+    if not entry_ids:
+        return []
+    depth = max(1, min(int(depth), 3))
+    cypher = f"""
+        MATCH p=(s:Entry)-[*1..{depth}]-(t:Entry)
+        WHERE s.entry_id IN $seeds
+        UNWIND [i IN range(0, size(relationships(p)) - 1) |
+            {{subject: coalesce(nodes(p)[i].title, nodes(p)[i].name),
+              relation: type(relationships(p)[i]),
+              key: coalesce(relationships(p)[i].key, ''),
+              target: coalesce(nodes(p)[i+1].title, nodes(p)[i+1].name)}}
+        ] AS triple
+        RETURN DISTINCT triple.subject AS subject, triple.relation AS relation,
+               triple.key AS key, triple.target AS target
+        LIMIT $limit
+    """
+    driver = GraphDatabase.driver(config.NEO4J_URI, auth=(config.NEO4J_USER, config.NEO4J_PASSWORD))
+    try:
+        with driver.session() as session:
+            return [dict(row) for row in session.run(cypher, seeds=entry_ids, limit=limit)]
+    finally:
+        driver.close()
+
+
 def retrieve(
     text: str,
     method: str = "hybrid",

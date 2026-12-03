@@ -66,6 +66,8 @@ def main(argv: list[str] | None = None) -> None:
     generate_p.add_argument("--k", type=int, default=10)
     generate_p.add_argument("--depth", type=int, default=2)
     generate_p.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None)
+    generate_p.add_argument("--graph-triples", action="store_true",
+                            help="add graph triples of the retrieved entries to the context")
 
     evaluate_p = sub.add_parser("evaluate", help="score retrieval and answers against gold/queries.csv",
                                 parents=[common])
@@ -76,6 +78,8 @@ def main(argv: list[str] | None = None) -> None:
     evaluate_p.add_argument("--judge", action="store_true", help="LLM-judge answers")
     evaluate_p.add_argument("--depth", type=int, default=2)
     evaluate_p.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None)
+    evaluate_p.add_argument("--graph-triples", action="store_true",
+                            help="generate with graph triples added to the context")
     evaluate_p.add_argument("--output", default=None, help="results file name (default <method>.jsonl)")
 
     bench_p = sub.add_parser("bench", help="latency and growth benchmarks (E3-E5)", parents=[common])
@@ -168,7 +172,8 @@ def main(argv: list[str] | None = None) -> None:
                                   depth=args.depth, rerank=args.rerank))
     elif args.command == "generate":
         _print(generate.answer(args.text, method=args.method, mode=args.mode, top_k=args.k,
-                               depth=args.depth, rerank=args.rerank))
+                               depth=args.depth, rerank=args.rerank,
+                               with_triples=args.graph_triples))
     elif args.command == "evaluate":
         _print(evaluate.evaluate(
             method=args.method,
@@ -179,6 +184,7 @@ def main(argv: list[str] | None = None) -> None:
             generate_answers=args.generate,
             judge=args.judge,
             output=args.output,
+            with_triples=args.graph_triples,
         ))
     elif args.command == "bench":
         _print(_run_bench(args))

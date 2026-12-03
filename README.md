@@ -105,6 +105,7 @@ hybridrag generate "Who rules Arrakis?" --mode closed-book     # E9 baseline
 
 hybridrag evaluate --method hybrid                             # Recall@K, MRR, precision@K
 hybridrag evaluate --method hybrid --generate --judge          # + EM/F1 + LLM-judge
+hybridrag evaluate --method hybrid --generate --judge --graph-triples  # + graph triples in context
 hybridrag evaluate --method graph --hop 2                      # multihop slice
 
 hybridrag bench traverse --depth 1 2 3 --repeats 5             # E3 Cypher latency

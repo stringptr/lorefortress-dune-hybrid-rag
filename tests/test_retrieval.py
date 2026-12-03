@@ -31,3 +31,7 @@ def test_retrieve_bm25_returns_titled_results():
     assert result["results"][0]["entry_id"] == "arrakis"
     assert result["results"][0]["title"] == "Arrakis"
     assert "error" not in result
+
+
+def test_graph_triples_skip_empty_seeds():
+    assert retrieval.graph_triples([]) == []

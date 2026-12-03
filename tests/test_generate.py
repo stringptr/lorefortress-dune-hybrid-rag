@@ -29,6 +29,39 @@ def test_build_context_labels_and_truncates():
     assert "[2]" not in context
 
 
+def test_build_context_appends_graph_triples():
+    triples = [{"subject": "A", "relation": "MENTIONS", "key": "", "target": "B"}]
+    context = generate.build_context(CHUNKS[:1], triples=triples)
+    assert "Graph relations:" in context
+    assert "- A -[MENTIONS]-> B" in context
+
+
+def test_generate_includes_triples_in_prompt():
+    client = StubClient('{"answer": "B"}')
+    triples = [{"subject": "A", "relation": "HAS_FATHER", "key": "Father", "target": "B"}]
+    generate.generate("q", chunks=CHUNKS[:1], mode="rag", client=client, triples=triples)
+    prompt = client.calls[0]["messages"][-1]["content"]
+    assert "- A -[HAS_FATHER: Father]-> B" in prompt
+
+
+def test_answer_fetches_triples_when_enabled(monkeypatch):
+    monkeypatch.setattr(generate, "chunks_for_entries", lambda ids, per_entry, query: CHUNKS[:1])
+    seen = {}
+
+    def fake_triples(ids, depth=2, limit=60):
+        seen["ids"] = ids
+        return [{"subject": "A", "relation": "REL", "key": "", "target": "B"}]
+
+    monkeypatch.setattr(generate.retrieval, "graph_triples", fake_triples)
+    client = StubClient('{"answer": "B"}')
+    result = generate.answer(
+        "q", retrieved={"results": [{"entry_id": "a"}], "timings": {}},
+        client=client, with_triples=True,
+    )
+    assert seen["ids"] == ["a"]
+    assert result["answer"] == "B"
+
+
 def test_generate_closed_book_skips_context():
     client = StubClient()
     result = generate.generate("Who is Paul?", mode="closed-book", client=client)

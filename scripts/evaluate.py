@@ -25,6 +25,11 @@ JUDGE_SYSTEM = """You grade one answer to a Dune lore question.
 Return JSON only: {"correct": true|false, "reason": str}.
 Mark correct only when the predicted answer conveys the gold answer. The gold answer may be a
 terse phrase while the prediction is a full sentence; judge the content, not the length or style.
+- A paraphrase of the gold answer is correct.
+- A correct answer with a minor qualifier ("Canopus system" for "Canopus") is correct.
+- An answer covering only part of a multi-part gold answer ("St. Alia of the Knife" when gold
+  also names a second title) is incorrect.
+- A different entity or a contradiction is incorrect.
 Ignore wording, aliases, extra detail, and a trailing parenthetical citation such as "(Arrakis)".
 Mark incorrect when it contradicts the gold answer or says it does not know."""
 
@@ -193,6 +198,7 @@ def evaluate(
     generate_answers: bool = False,
     judge: bool = False,
     output: str | None = None,
+    with_triples: bool = False,
 ) -> dict:
     if method not in retrieval.METHODS:
         raise SystemExit(f"--method must be one of {', '.join(retrieval.METHODS)}")
@@ -241,7 +247,8 @@ def evaluate(
             record["error"] = retrieved["error"]
         if generate_answers:
             generated = generate.answer(
-                row["question"], method=method, retrieved=retrieved, client=client
+                row["question"], method=method, retrieved=retrieved, client=client,
+                with_triples=with_triples,
             )
             record["answer"] = generated.get("answer", "")
             record["citations"] = generated.get("citations", [])
@@ -264,6 +271,7 @@ def evaluate(
         "method": method,
         "generate": generate_answers,
         "judge": judge,
+        "with_triples": with_triples,
         **summarize(records, ks),
         "by_hops": by_hops(records, ks),
     }
