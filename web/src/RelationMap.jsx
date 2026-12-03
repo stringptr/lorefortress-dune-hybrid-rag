@@ -34,9 +34,9 @@ export default function RelationMap({ entry, onSelect }) {
 
   return (
     <section className="detail-section">
-      <h3>Peta relasi</h3>
+      <h3>Relation map</h3>
       <div className="map">
-        <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`Peta relasi ${entry.title}`}>
+        <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`Relation map of ${entry.title}`}>
           {nodes.map((node) => (
             <line
               key={`edge:${node.entry_id}`}
@@ -70,8 +70,8 @@ export default function RelationMap({ entry, onSelect }) {
       </div>
       <p className="map-caption">
         {all.length > nodes.length
-          ? `${nodes.length} dari ${all.length} relasi ditampilkan.`
-          : `${all.length} relasi.`}
+          ? `Showing ${nodes.length} of ${all.length} relations.`
+          : `${all.length} relations.`}
       </p>
     </section>
   );

@@ -30,7 +30,7 @@ export default function PromptBox({
     <section className="prompt-stage">
       <form className="prompt-box" onSubmit={onSubmit}>
         <label className="prompt-label" htmlFor={id}>
-          Pertanyaan
+          Question
         </label>
         <textarea
           id={id}
@@ -59,7 +59,7 @@ export default function PromptBox({
 
       {examples.length > 0 && (
         <div className="prompt-examples">
-          <span className="examples-label">Contoh</span>
+          <span className="examples-label">Try</span>
           {examples.map((text) => (
             <button
               key={text}

@@ -56,11 +56,11 @@ function Infobox({ entry }) {
       )}
       <p className="detail-meta">
         {[...entry.categories, ...entry.authors].join(" / ")}
-        {entry.word_count ? ` / ${entry.word_count} kata` : ""}
+        {entry.word_count ? ` / ${entry.word_count} words` : ""}
       </p>
       {entry.url && (
         <a className="source-link" href={entry.url} target="_blank" rel="noreferrer">
-          Halaman sumber
+          Source page
         </a>
       )}
     </aside>
@@ -100,17 +100,17 @@ export default function EntryDetail({ entryId, onClose, onSelect, onGraph }) {
     <article className="wiki">
       <div className="wiki-bar">
         <button type="button" className="link" onClick={onClose}>
-          Kembali
+          Back
         </button>
-        {entry && <span className="wiki-crumb">{entry.categories.join(" / ") || "Entri"}</span>}
+        {entry && <span className="wiki-crumb">{entry.categories.join(" / ") || "Entry"}</span>}
         {entry && (
           <button type="button" className="link wiki-map-link" onClick={() => onGraph(entry.entry_id)}>
-            Lihat di peta
+            View on map
           </button>
         )}
       </div>
 
-      {state.status === "loading" && <p className="empty">Memuat artikel...</p>}
+      {state.status === "loading" && <p className="empty">Loading article...</p>}
       {state.status === "error" && <p className="error">{state.error}</p>}
 
       {entry && (
@@ -125,13 +125,13 @@ export default function EntryDetail({ entryId, onClose, onSelect, onGraph }) {
             <div className="wiki-main">
               {tldr && (
                 <p className="wiki-tldr">
-                  <strong>Ringkas:</strong> {tldr}
+                  <strong>Summary:</strong> {tldr}
                 </p>
               )}
 
               {!entry.body_available && (
                 <p className="empty">
-                  Isi artikel belum tersedia. Jalankan <code>hybridrag parse</code> lalu muat ulang.
+                  Article body is not available yet. Run <code>hybridrag parse</code>, then reload.
                 </p>
               )}
 
@@ -144,7 +144,7 @@ export default function EntryDetail({ entryId, onClose, onSelect, onGraph }) {
 
               {entry.faq.length > 0 && (
                 <section className="wiki-section">
-                  <h2>Pertanyaan umum</h2>
+                  <h2>Frequently asked questions</h2>
                   {entry.faq.map((item, index) => (
                     <details key={`${item.question}:${index}`} className="faq">
                       <summary>{item.question}</summary>
@@ -156,7 +156,7 @@ export default function EntryDetail({ entryId, onClose, onSelect, onGraph }) {
 
               {entry.sources.length > 0 && (
                 <section className="wiki-section">
-                  <h2>Sumber</h2>
+                  <h2>Sources</h2>
                   <ul className="sources">
                     {entry.sources.map((source, index) => (
                       <li key={`${source.name}:${index}`}>
@@ -171,8 +171,8 @@ export default function EntryDetail({ entryId, onClose, onSelect, onGraph }) {
 
             <div className="wiki-side">
               {sections.length > 0 && (
-                <nav className="wiki-box wiki-toc" aria-label="Daftar isi">
-                  <h3>Daftar isi</h3>
+                <nav className="wiki-box wiki-toc" aria-label="Table of contents">
+                  <h3>Contents</h3>
                   <ol>
                     {sections.map((section, index) => (
                       <li key={headingId(section.heading, index)}>
@@ -188,16 +188,16 @@ export default function EntryDetail({ entryId, onClose, onSelect, onGraph }) {
 
           <div className="wiki-relations">
             <RelationList
-              heading="Entri terkait"
+              heading="Related entries"
               relations={entry.outgoing}
-              empty="Tidak ada relasi keluar."
+              empty="No outgoing relations."
               onSelect={onSelect}
             />
             <RelationMap entry={entry} onSelect={onSelect} />
             <RelationList
-              heading="Dirujuk oleh"
+              heading="Referenced by"
               relations={entry.incoming}
-              empty="Tidak ada entri yang merujuk balik."
+              empty="No entries reference this one."
               onSelect={onSelect}
             />
           </div>

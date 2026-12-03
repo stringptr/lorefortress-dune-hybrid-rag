@@ -73,29 +73,29 @@ export default function Browse({ onSelect }) {
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Cari judul entri"
+          placeholder="Search entry titles"
           autoComplete="off"
-          aria-label="Cari judul entri"
+          aria-label="Search entry titles"
         />
         <select
           value={filters.category}
           onChange={(event) => applyFilters({ ...filters, category: event.target.value })}
-          aria-label="Filter kategori"
+          aria-label="Filter by category"
         >
-          <option value="">Semua kategori</option>
+          <option value="">All categories</option>
           {categories.map((category) => (
             <option key={category.name} value={category.name}>
               {category.name} ({category.count})
             </option>
           ))}
         </select>
-        <button type="submit">Terapkan</button>
+        <button type="submit">Apply</button>
       </form>
 
-      {status === "loading" && <p className="empty">Memuat entri...</p>}
+      {status === "loading" && <p className="empty">Loading entries...</p>}
       {error && <p className="error">{error}</p>}
       {status === "done" && entries.length === 0 && (
-        <p className="empty">Tidak ada entri yang cocok.</p>
+        <p className="empty">No matching entries.</p>
       )}
 
       <ul className="entries">
@@ -114,7 +114,7 @@ export default function Browse({ onSelect }) {
 
       {entries.length > 0 && (
         <p className="browse-count">
-          Menampilkan {entries.length} dari {total} entri.
+          Showing {entries.length} of {total} entries.
         </p>
       )}
 
@@ -125,7 +125,7 @@ export default function Browse({ onSelect }) {
           onClick={() => setOffset(entries.length)}
           disabled={loadingMore}
         >
-          {loadingMore ? "Memuat..." : "Muat lebih banyak"}
+          {loadingMore ? "Loading..." : "Load more"}
         </button>
       )}
     </>

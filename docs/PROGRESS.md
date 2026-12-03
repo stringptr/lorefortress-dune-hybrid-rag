@@ -787,3 +787,31 @@ Mengganti logo kotak "DL" menjadi "DUNE" dan menaikkan wordmark menjadi "DUNE LO
 
 **File yang diubah:**
 - `web/src/PromptBox.jsx` (baru), `web/src/App.jsx`, `web/src/Ask.jsx`, `web/src/styles.css`, `web/index.html`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 18:37 - UI dirombak meniru duneawakening.com
+
+**Commit:** (belum; git worktree di repo ini rusak — `.git` menunjuk ke `lostmediawiki/.git/worktrees/UI` yang tidak ada, jadi belum bisa commit)
+
+**Deskripsi:**
+Mengubah seluruh tampilan web UI agar mirip duneawakening.com (halaman utama, universe-of-dune, media, game-updates): palet emas `#f4cf8b` di atas hitam, aksen krem `#fff5d2`, hover ungu `#e39de3`/`#e5c6ff`, kartu hitam-50% radius 8px, font Archivo (pengganti TT Firs Neue) + Raleway (font body asli situs), ikon berlian (rotated square) ala situs, transisi `cubic-bezier(0.94, 0.17, 0.11, 0.73)`, dan footer gaya situs. Semua teks UI dialihbahasakan ke Inggris sesuai situs referensi.
+
+**Catatan:**
+- Struktur fungsi tidak berubah: lima view tetap (Search, Ask, Browse, Map, Evaluate), tab & URL params tetap; hanya bahasa, tema, header, hero, kartu, tombol, dan footer yang diubah.
+- View Search kini punya landing hero (judul besar uppercase + eyebrow lowercase ala "the universe").
+- Status layanan (Qdrant/Neo4j/LLM) dan jumlah chunk dipindah dari navbar ke footer, ditata ulang seperti baris legal situs referensi; footer menambah disclaimer fan-made.
+- Palet node graf diganti ke keluarga warna emas/ungu situs; atmosfer debu/bukit pasir dipertahankan tapi dinetralkan ke abu gelap.
+- Kelas legacy (`.detail*`, `.health-row`, `.status`, `.sub`) dipertahankan walau tak dipakai JSX, sesuai aturan surgical changes.
+- Tanpa aset/gambar dari situs referensi (hak cipta); tanpa dependensi baru; tanpa router/offcanvas/newsletter.
+
+**Hasil:**
+- `npm run build`: sukses, 273,66 kB JS (85,58 kB gzip) dan 27,77 kB CSS (6,08 kB gzip).
+- `vite preview` + curl: HTML, JS, CSS semuanya 200 dan `lang="en"` ter-serve.
+- Audit kelas: semua `className` di JSX ada padanannya di styles.css baru.
+- Verifikasi visual via screenshot tidak bisa dilakukan (tidak ada playwright/chromium di sandbox ini) — perlu cek mata manusia di `npm run dev`.
+
+**Temuan:**
+- TT Firs Neue itu font komersial, jadi dipakai Archivo sebagai pendekat terdekat di Google Fonts; Raleway persis sama karena gratis.
+- Diamond marker situs ternyata sekadar `<rect transform="rotate(45)">` 12x11 — direplikasi sebagai data-URI di CSS var, tak butuh komponen React.
+
+**File yang diubah:**
+- `web/index.html`, `web/src/styles.css` (rombak total), `web/src/App.jsx`, `web/src/PromptBox.jsx`, `web/src/Ask.jsx`, `web/src/Browse.jsx`, `web/src/Evaluate.jsx`, `web/src/Graph.jsx`, `web/src/EntryDetail.jsx`, `web/src/RelationMap.jsx`, `README.md`, `docs/PROGRESS.md`

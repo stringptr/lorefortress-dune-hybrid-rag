@@ -14,45 +14,45 @@ function formatScore(hit) {
 const VIEWS = [
   {
     id: "search",
-    label: "Cari",
+    label: "Search",
     nav: "Passage",
-    eyebrow: "01 / Retrieval",
-    title: "Cari passage",
+    eyebrow: "the archive",
+    title: "Search the Dune archive",
     description:
-      "Telusuri potongan teks paling relevan dari arsip Dune, lalu buka entri asalnya.",
+      "Retrieve the most relevant passages from the Dune lore archive, then open the entry they came from.",
   },
   {
     id: "ask",
-    label: "Tanya",
-    nav: "Jawaban",
-    eyebrow: "02 / Generation",
-    title: "Tanya arsip",
+    label: "Ask",
+    nav: "Answers",
+    eyebrow: "the oracle",
+    title: "Ask the archive",
     description:
-      "Ajukan pertanyaan, baca jawaban dengan sitasi, dan periksa biaya retrieval per query.",
+      "Ask a question, read the answer with citations, and inspect the retrieval cost of every query.",
   },
   {
     id: "browse",
-    label: "Jelajah",
-    nav: "Indeks",
-    eyebrow: "03 / Index",
-    title: "Jelajah entri",
-    description: "Telusuri seluruh entri berdasarkan judul dan kategori.",
+    label: "Browse",
+    nav: "Index",
+    eyebrow: "the index",
+    title: "Browse every entry",
+    description: "Explore the full archive by title and category.",
   },
   {
     id: "graph",
-    label: "Peta",
-    nav: "Graf",
-    eyebrow: "04 / Relations",
-    title: "Peta relasi",
-    description: "Lihat bagaimana entri saling terhubung. Klik node untuk membuka artikel.",
+    label: "Map",
+    nav: "Graph",
+    eyebrow: "the relations",
+    title: "Map the relations",
+    description: "See how entries connect to each other. Click a node to open the article.",
   },
   {
     id: "evaluate",
-    label: "Evaluasi",
-    nav: "Metrik",
-    eyebrow: "05 / Benchmark",
-    title: "Evaluasi retrieval",
-    description: "Ukur kualitas retrieval terhadap gold set dan bandingkan metode.",
+    label: "Evaluate",
+    nav: "Metrics",
+    eyebrow: "the benchmark",
+    title: "Evaluate retrieval",
+    description: "Measure retrieval quality against the gold set and compare methods.",
   },
 ];
 
@@ -87,7 +87,7 @@ export default function App() {
     fetch("/api/health")
       .then((response) => response.json())
       .then(setHealth)
-      .catch(() => setHealth({ ok: false, error: "API tidak bisa dihubungi", services: {} }));
+      .catch(() => setHealth({ ok: false, error: "API unreachable", services: {} }));
   }, []);
 
   useEffect(() => {
@@ -150,11 +150,11 @@ export default function App() {
         <svg className="dunes" viewBox="0 0 1440 420" preserveAspectRatio="none">
           <path
             d="M0 250 C 240 190, 380 300, 620 260 C 860 220, 1050 300, 1440 230 L 1440 420 L 0 420 Z"
-            fill="#1c150d"
+            fill="#1c1c1c"
           />
           <path
             d="M0 320 C 300 270, 520 360, 760 320 C 980 285, 1200 350, 1440 300 L 1440 420 L 0 420 Z"
-            fill="#120e09"
+            fill="#121212"
           />
         </svg>
       </div>
@@ -165,16 +165,15 @@ export default function App() {
             type="button"
             className="brand-mark"
             onClick={() => go("search")}
-            aria-label="Ke halaman cari"
+            aria-label="Go to the search page"
           >
-            <span className="brand-glyph">DUNE</span>
             <span className="brand-text">
               <strong>DUNE LORE GRAPH RAG</strong>
-              <small>Retrieval archive</small>
+              <small>Fan archive &amp; retrieval</small>
             </span>
           </button>
 
-          <nav className="main-nav" aria-label="Navigasi utama">
+          <nav className="main-nav" aria-label="Main navigation">
             {VIEWS.map((item) => (
               <button
                 key={item.id}
@@ -187,31 +186,6 @@ export default function App() {
               </button>
             ))}
           </nav>
-
-          <div className="masthead-status">
-            <div className="service-list">
-              {!health && (
-                <span className="service">
-                  <i /> memeriksa...
-                </span>
-              )}
-              {health && services.length === 0 && (
-                <span className="service bad">
-                  <i /> API gagal
-                </span>
-              )}
-              {services.map(([name, service]) => (
-                <span
-                  key={name}
-                  className={service.ok ? "service ok" : "service bad"}
-                  title={service.error ?? ""}
-                >
-                  <i /> {name}
-                </span>
-              ))}
-            </div>
-            {health?.points && <span className="masthead-points">{health.points} chunk</span>}
-          </div>
         </div>
       </header>
 
@@ -230,7 +204,7 @@ export default function App() {
             />
           ) : (
             <>
-              <header className="page-head">
+              <header className={view === "search" ? "page-head hero" : "page-head"}>
                 <p className="eyebrow">{activeView.eyebrow}</p>
                 <h1>{activeView.title}</h1>
                 <p className="page-desc">{activeView.description}</p>
@@ -244,14 +218,14 @@ export default function App() {
                     setValue={setQuery}
                     onSubmit={handleSubmit}
                     loading={status === "loading"}
-                    submitLabel="Cari"
-                    loadingLabel="Mencari..."
-                    placeholder="Tanyakan apa saja tentang Dune, lalu telusuri passage yang paling relevan."
+                    submitLabel="Search"
+                    loadingLabel="Searching..."
+                    placeholder="Ask anything about Dune, then retrieve the most relevant passages."
                     examples={SEARCH_EXAMPLES}
                     options={
                       <>
                         <label className="prompt-option" htmlFor="topk">
-                          Hasil
+                          Results
                           <select
                             id="topk"
                             value={topK}
@@ -280,7 +254,7 @@ export default function App() {
                     {error && <p className="error">{error}</p>}
 
                     {status === "done" && hits.length === 0 && (
-                      <p className="empty">Tidak ada hasil.</p>
+                      <p className="empty">No results.</p>
                     )}
 
                     <ol className="hits">
@@ -295,7 +269,7 @@ export default function App() {
                           <div className="hit-actions">
                             {hit.url && (
                               <a href={hit.url} target="_blank" rel="noreferrer">
-                                Buka sumber
+                                Open source
                               </a>
                             )}
                             <button
@@ -303,7 +277,7 @@ export default function App() {
                               className="link"
                               onClick={() => setSelected(hit.entry_id)}
                             >
-                              Buka artikel
+                              Read more
                             </button>
                           </div>
                         </li>
@@ -336,6 +310,56 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <footer className="site-footer">
+        <div className="footer-inner">
+          <div className="footer-cta">
+            <h2>
+              Stay up to date on
+              <br />
+              the Dune archive
+            </h2>
+            <div className="footer-status">
+              {!health && (
+                <span className="service">
+                  <i /> checking...
+                </span>
+              )}
+              {health && services.length === 0 && (
+                <span className="service bad">
+                  <i /> API down
+                </span>
+              )}
+              {services.map(([name, service]) => (
+                <span
+                  key={name}
+                  className={service.ok ? "service ok" : "service bad"}
+                  title={service.error ?? ""}
+                >
+                  <i /> {name}
+                </span>
+              ))}
+              {health?.points && <span className="masthead-points">{health.points} chunks</span>}
+            </div>
+          </div>
+
+          <nav className="footer-nav" aria-label="Footer navigation">
+            {VIEWS.map((item) => (
+              <button key={item.id} type="button" className="nav-link" onClick={() => go(item.id)}>
+                {item.label}
+              </button>
+            ))}
+          </nav>
+
+          <p className="footer-meta">
+            <span className="brand-line">Dune Lore Graph RAG</span>
+            <span>
+              Fan-made retrieval research tool over Lore Fortress data. Not affiliated with Funcom
+              or Legendary.
+            </span>
+          </p>
+        </div>
+      </footer>
     </div>
   );
 }

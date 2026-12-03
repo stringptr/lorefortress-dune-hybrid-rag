@@ -8,10 +8,10 @@ const METHODS = [
 ];
 
 const HOP_OPTIONS = [
-  ["", "Semua hop"],
+  ["", "All hops"],
   ["1", "1 hop"],
-  ["2", "2 hop"],
-  ["3", "3 hop"],
+  ["2", "2 hops"],
+  ["3", "3 hops"],
 ];
 
 function metric(value, digits = 3) {
@@ -176,7 +176,7 @@ export default function Evaluate({ onSelect }) {
   return (
     <>
       <form className="browse-filters eval-form" onSubmit={handleSubmit}>
-        <select value={method} onChange={(event) => setMethod(event.target.value)} aria-label="Metode">
+        <select value={method} onChange={(event) => setMethod(event.target.value)} aria-label="Method">
           {METHODS.map(([value, label]) => (
             <option key={value} value={value}>
               {label}
@@ -185,7 +185,7 @@ export default function Evaluate({ onSelect }) {
         </select>
 
         <label className="inline-field">
-          Jumlah
+          Count
           <input
             type="number"
             min="1"
@@ -229,7 +229,7 @@ export default function Evaluate({ onSelect }) {
             checked={generate}
             onChange={(event) => setGenerate(event.target.checked)}
           />
-          Jawab
+          Answer
         </label>
 
         <label className="toggle">
@@ -243,7 +243,7 @@ export default function Evaluate({ onSelect }) {
         </label>
 
         <button type="submit" disabled={status === "loading" || comparing}>
-          {status === "loading" ? "Mengevaluasi..." : "Evaluasi"}
+          {status === "loading" ? "Evaluating..." : "Evaluate"}
         </button>
 
         <button
@@ -252,31 +252,31 @@ export default function Evaluate({ onSelect }) {
           onClick={runComparison}
           disabled={status === "loading" || comparing}
         >
-          {comparing ? "Membandingkan..." : "Bandingkan metode"}
+          {comparing ? "Comparing..." : "Compare methods"}
         </button>
       </form>
 
       {status === "loading" && (
         <p className="empty">
-          Menjalankan evaluasi. Jawaban generatif bisa memakan waktu beberapa menit.
+          Running the evaluation. Generative answers can take several minutes.
         </p>
       )}
       {error && <p className="error">{error}</p>}
 
       {status === "idle" && (
         <p className="empty">
-          Evaluasi memakai gold set. Mulai dari 10 query untuk demo cepat.
+          Evaluation uses the gold set. Start with 10 queries for a quick demo.
         </p>
       )}
 
       {compare && compare.length > 0 && (
         <section className="result-block">
-          <h3>Perbandingan metode (retrieval-only)</h3>
+          <h3>Method comparison (retrieval-only)</h3>
           <div className="table-wrap">
             <table className="eval">
               <thead>
                 <tr>
-                  <th>Metode</th>
+                  <th>Method</th>
                   <th>Query</th>
                   <th>R@3</th>
                   <th>R@5</th>
@@ -309,7 +309,7 @@ export default function Evaluate({ onSelect }) {
             </table>
           </div>
           <p className="browse-count">
-            Angka tanpa jawaban generatif. Klik baris untuk detail per query.
+            Numbers exclude generative answers. Click a row for per-query detail.
           </p>
         </section>
       )}
@@ -358,9 +358,9 @@ export default function Evaluate({ onSelect }) {
                   <tr>
                     <th>QID</th>
                     <th>Hop</th>
-                    <th>Pertanyaan</th>
+                    <th>Question</th>
                     <th>Gold</th>
-                    <th>Jawaban</th>
+                    <th>Answer</th>
                     <th>R@5</th>
                     <th>MRR</th>
                     <th>EM</th>
@@ -395,7 +395,11 @@ export default function Evaluate({ onSelect }) {
                       <td>{metric(row.em)}</td>
                       <td>{metric(row.f1)}</td>
                       <td>
-                        {row.judge_correct === undefined ? "-" : row.judge_correct ? "benar" : "salah"}
+                        {row.judge_correct === undefined
+                          ? "-"
+                          : row.judge_correct
+                            ? "correct"
+                            : "incorrect"}
                       </td>
                     </tr>
                   ))}
@@ -404,13 +408,13 @@ export default function Evaluate({ onSelect }) {
             </div>
             <div className="downloads">
               <button type="button" className="secondary" onClick={downloadJson}>
-                Unduh JSON
+                Download JSON
               </button>
               <button type="button" className="secondary" onClick={downloadCsv}>
-                Unduh CSV
+                Download CSV
               </button>
             </div>
-            <p className="browse-count">Hasil disimpan di {report.output}</p>
+            <p className="browse-count">Results saved to {report.output}</p>
           </section>
         </>
       )}

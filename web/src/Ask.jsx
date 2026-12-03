@@ -17,8 +17,8 @@ const METHODS = [
 ];
 
 const MODES = [
-  ["rag", "RAG (pakai konteks)"],
-  ["closed-book", "Closed-book (tanpa konteks)"],
+  ["rag", "RAG (with context)"],
+  ["closed-book", "Closed-book (no context)"],
 ];
 
 function seconds(value) {
@@ -105,14 +105,14 @@ export default function Ask({ onSelect, query, setQuery }) {
         setValue={setQuery}
         onSubmit={handleSubmit}
         loading={status === "loading"}
-        submitLabel="Tanya"
-        loadingLabel="Menjawab..."
-        placeholder="Ajukan pertanyaan tentang Dune, lalu baca jawaban beserta sitasinya."
+        submitLabel="Ask"
+        loadingLabel="Thinking..."
+        placeholder="Ask anything about Dune, then read the answer with its citations."
         examples={examples}
         options={
           <>
             <label className="prompt-option" htmlFor="ask-method">
-              Metode
+              Method
               <select
                 id="ask-method"
                 value={method}
@@ -142,7 +142,7 @@ export default function Ask({ onSelect, query, setQuery }) {
             </label>
 
             <label className="prompt-option" htmlFor="ask-topk">
-              Entri
+              Entries
               <select
                 id="ask-topk"
                 value={topK}
@@ -191,8 +191,8 @@ export default function Ask({ onSelect, query, setQuery }) {
             <p className="chat-question">{result.query}</p>
 
             <section className="answer-card">
-              <h2>Jawaban</h2>
-              <p className="answer-text">{result.answer || "Tidak ada jawaban."}</p>
+              <h2>Answer</h2>
+              <p className="answer-text">{result.answer || "No answer."}</p>
               {result.error && <p className="error">Retrieval: {result.error}</p>}
               {result.citations.length > 0 && (
                 <div className="citations">
@@ -211,10 +211,10 @@ export default function Ask({ onSelect, query, setQuery }) {
             </section>
 
             <section className="stats-card">
-              <h3>Statistik query</h3>
+              <h3>Query stats</h3>
               <div className="stats-grid">
                 <div>
-                  <span>Metode</span>
+                  <span>Method</span>
                   <strong>{result.method}</strong>
                 </div>
                 <div>
@@ -229,29 +229,29 @@ export default function Ask({ onSelect, query, setQuery }) {
                 </div>
                 <div>
                   <span>Rerank</span>
-                  <strong>{result.request?.rerank ? "ya" : "tidak"}</strong>
+                  <strong>{result.request?.rerank ? "yes" : "no"}</strong>
                 </div>
                 <div>
-                  <span>Entri</span>
+                  <span>Entries</span>
                   <strong>{result.retrieved.length}</strong>
                 </div>
                 <div>
-                  <span>Sitasi</span>
+                  <span>Citations</span>
                   <strong>{result.citations.length}</strong>
                 </div>
                 <div>
-                  <span>Chunk konteks</span>
+                  <span>Context chunks</span>
                   <strong>{result.contexts.length}</strong>
                 </div>
                 <div>
-                  <span>Konteks</span>
+                  <span>Context</span>
                   <strong>
-                    {stats.contextChars} char (~{stats.contextTokens} token)
+                    {stats.contextChars} chars (~{stats.contextTokens} tokens)
                   </strong>
                 </div>
                 <div>
-                  <span>Jawaban</span>
-                  <strong>{stats.answerWords} kata</strong>
+                  <span>Answer</span>
+                  <strong>{stats.answerWords} words</strong>
                 </div>
                 <div>
                   <span>Total</span>
@@ -270,9 +270,9 @@ export default function Ask({ onSelect, query, setQuery }) {
             </section>
 
             <section className="result-block">
-              <h3>Entri hasil retrieval</h3>
+              <h3>Retrieved entries</h3>
               {result.retrieved.length === 0 ? (
-                <p className="empty">Mode closed-book tidak memakai retrieval.</p>
+                <p className="empty">Closed-book mode skips retrieval.</p>
               ) : (
                 <ol className="retrieved">
                   {result.retrieved.map((entry) => (
@@ -294,7 +294,7 @@ export default function Ask({ onSelect, query, setQuery }) {
 
             {result.contexts.length > 0 && (
               <section className="result-block">
-                <h3>Konteks yang dipakai</h3>
+                <h3>Contexts used</h3>
                 <div className="contexts">
                   {result.contexts.map((context, index) => (
                     <details key={`${context.entry_id}:${context.section}:${index}`} className="context">

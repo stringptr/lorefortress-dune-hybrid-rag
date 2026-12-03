@@ -13,7 +13,7 @@ const WIDTH = 960;
 const HEIGHT = 600;
 const LIMITS = [50, 100, 150, 250];
 
-const PALETTE = ["#d0a44c", "#c98f5a", "#b7a77a", "#8fa37a", "#7f9aa6", "#b98a8a", "#a98fc0", "#c9b36a"];
+const PALETTE = ["#f4cf8b", "#e5c6ff", "#e39de3", "#fff5d2", "#c9a86a", "#9e8bd0", "#d0b58f", "#b98fd6"];
 
 function colorFor(name) {
   let hash = 0;
@@ -113,7 +113,7 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
   }, [data, relation]);
 
   const graph = useMemo(() => layout(filtered), [filtered]);
-  // Label semua node hanya saat graf cukup renggang; selain itu label ikut hover.
+  // Label all nodes only when the graph is sparse enough; otherwise labels follow hover.
   const showAllLabels = graph.nodes.length <= 80;
 
   const neighbours = useMemo(() => {
@@ -153,9 +153,9 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
     <section className="graph">
       <div className="graph-controls">
         <label>
-          Kategori
+          Category
           <select value={category} onChange={(event) => setCategory(event.target.value)}>
-            <option value="">Semua</option>
+            <option value="">All</option>
             {categories.map((item) => (
               <option key={item.name} value={item.name}>
                 {item.name} ({item.count})
@@ -165,16 +165,16 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
         </label>
 
         <label>
-          Relasi
+          Relation
           <select value={relation} onChange={(event) => setRelation(event.target.value)}>
-            <option value="">Semua</option>
+            <option value="">All</option>
             <option value="MENTIONS">MENTIONS</option>
             <option value="RELATED_TO">RELATED_TO</option>
           </select>
         </label>
 
         <label>
-          Batas entri
+          Entry limit
           <select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>
             {LIMITS.map((value) => (
               <option key={value} value={value}>
@@ -187,26 +187,26 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
         {seed && (
           <>
             <label>
-              Kedalaman
+              Depth
               <select value={depth} onChange={(event) => setDepth(Number(event.target.value))}>
                 <option value={1}>1 hop</option>
-                <option value={2}>2 hop</option>
+                <option value={2}>2 hops</option>
               </select>
             </label>
             <span className="graph-seed">
-              Fokus: {seed}
+              Focus: {seed}
               <button type="button" className="link" onClick={onClearSeed}>
-                hapus
+                clear
               </button>
             </span>
           </>
         )}
 
         <div className="graph-zoom">
-          <button type="button" onClick={() => zoom(1.25)} aria-label="Perbesar">
+          <button type="button" onClick={() => zoom(1.25)} aria-label="Zoom in">
             +
           </button>
-          <button type="button" onClick={() => zoom(0.8)} aria-label="Perkecil">
+          <button type="button" onClick={() => zoom(0.8)} aria-label="Zoom out">
             -
           </button>
           <button type="button" onClick={() => setView({ x: 0, y: 0, k: 1 })}>
@@ -215,11 +215,11 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
         </div>
       </div>
 
-      {status === "loading" && <p className="empty">Memuat graf...</p>}
+      {status === "loading" && <p className="empty">Loading graph...</p>}
       {status === "error" && <p className="error">{error}</p>}
 
       {status === "done" && graph.nodes.length === 0 && (
-        <p className="empty">Tidak ada entri untuk filter ini.</p>
+        <p className="empty">No entries for this filter.</p>
       )}
 
       {graph.nodes.length > 0 && (
@@ -228,7 +228,7 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
             className="graph-canvas"
             viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
             role="img"
-            aria-label="Peta relasi antar entri"
+            aria-label="Map of relations between entries"
             onPointerDown={startDrag}
             onPointerMove={moveDrag}
             onPointerUp={() => {
@@ -272,7 +272,7 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
                       cy={node.y}
                       r={radius(node.degree)}
                       fill={color}
-                      stroke={hover === node.id ? "var(--accent)" : "#0b0907"}
+                      stroke={hover === node.id ? "var(--accent)" : "#131313"}
                     />
                     {(hover === node.id ||
                       neighbours?.has(node.id) ||
@@ -298,9 +298,9 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
           </div>
 
           <p className="map-caption">
-            {graph.nodes.length} entri, {graph.edges.length} relasi
-            {data.truncated ? `, dibatasi dari ${limit}+ entri` : ""}. Klik node untuk membuka
-            artikel.
+            {graph.nodes.length} entries, {graph.edges.length} relations
+            {data.truncated ? `, truncated from ${limit}+ entries` : ""}. Click a node to open the
+            article.
           </p>
         </>
       )}
