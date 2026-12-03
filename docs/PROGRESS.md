@@ -528,3 +528,24 @@ Meski context 8192 aktif dan budget 3000 token, banyak halaman masih finish_reas
 
 **File yang diubah:**
 - `scripts/llm.py`, `tests/test_llm_schema.py`
+
+## 2026-12-03 - 22:30 - E6 dan E7: skor ekstraksi dan command RAGAS
+
+**Commit:** c391770 (E7), 717d0ae (E6)
+
+**Deskripsi:**
+Menutup dua eksperimen yang masih belum punya command. E7: `hybridrag ragas` membaca jsonl evaluasi (kini menyimpan `context_texts` teks konteks per query), memakai `RAGAS_JUDGE_MODEL` via langchain-openai dan `RAGAS_EMBED_MODEL` (nomic-embed-text via langchain-ollama - menghindari torch/sentence-transformers) untuk menghitung faithfulness, answer relevancy, context precision, dan context recall ke `results/ragas_summary.json`. E6: `gold extract-sheets` (default semua 433 entri, `--limit` untuk subset), `gold check-extraction` (enum 19 relasi, duplikat, slug), dan `gold score-extraction` yang menghitung P/R/F1 entitas dan relasi per halaman, per tipe relasi, dan per model ke `results/extraction.summary.json`.
+
+**Catatan:**
+- jsonl lama tanpa `context_texts` ditolak dengan pesan jelas; regenerate `evaluate --generate` dulu sebelum `ragas`.
+- Sheet E6 kosong 433 baris di-commit; panduan di `gold/extraction/EXTRACTION_GUIDE.md`.
+- Ragas 0.4.4; import metrik lama masih berfungsi (deprecation warning mengarah ke v1.0).
+
+**Hasil:**
+- Unit test: 96 lulus, 3 integration skip (5 test baru).
+- Smoke: `ragas --limit 1` menolak jsonl lama dengan pesan benar; `gold extract-sheets` menghasilkan 433 baris; `check-extraction` ok pada sheet kosong.
+
+**File yang diubah:**
+- `scripts/ragas_eval.py` (baru), `scripts/generate.py`, `scripts/evaluate.py`, `scripts/gold.py`, `scripts/cli.py`, `scripts/config.py`
+- `tests/test_evaluate.py`, `tests/test_generate.py`, `tests/test_gold.py`
+- `gold/extraction/` (guide + gold.csv), `.env.example`, `README.md`, `pyproject.toml`, `uv.lock`
