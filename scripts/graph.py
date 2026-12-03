@@ -142,7 +142,8 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
 
     semantic: list[dict] = []
     if mode in {"structured", "llm", "both"}:
-        semantic.extend(relations.card_relations(e, index))
+        for entry in entries:
+            semantic.extend(relations.card_relations(entry, index))
     if mode in {"llm", "both"}:
         semantic.extend(load_llm_edges(index))
     progress.log(f"load: {len(semantic)} semantic edges, {len(alias_rows)} aliases")

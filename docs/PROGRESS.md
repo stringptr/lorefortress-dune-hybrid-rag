@@ -815,3 +815,56 @@ Mengubah seluruh tampilan web UI agar mirip duneawakening.com (halaman utama, un
 
 **File yang diubah:**
 - `web/index.html`, `web/src/styles.css` (rombak total), `web/src/App.jsx`, `web/src/PromptBox.jsx`, `web/src/Ask.jsx`, `web/src/Browse.jsx`, `web/src/Evaluate.jsx`, `web/src/Graph.jsx`, `web/src/EntryDetail.jsx`, `web/src/RelationMap.jsx`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-04 - 02:35 - Restyle branch dengan logo minimalis dan relasi lengkap
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Mengambil alih restyle Satria di `feat/UI-restyle` ke branch baru `feat/UI-restyle-logo`, mengganti brand dengan lockup minimalis DUNE / GRAPH RAG, memperluas filter relasi ke seluruh tipe Entry→Entry, memperbaiki loader relasi kartu, dan menambah opsi batas entri sampai seluruh arsip.
+
+**Catatan:**
+- Symlink `data` dan `volumes` yang di-commit dengan path absolut `/home/ia/...` dihapus dari index. Folder lokal dipindahkan sementara sebelum checkout lalu dikembalikan, jadi data tidak tersentuh.
+- Video hero dan nuansa pasir hangat dari branch lama tidak dipakai, sesuai keputusan. Bahasa UI tetap Inggris.
+- Loader punya bug: `card_relations` hanya dipanggil untuk entri terakhir di luar loop. Setelah diperbaiki, `load` menghasilkan 120 edge kartu, bukan 1.
+- Query graph sekarang memakai semua relasi antar Entry, bukan hanya `MENTIONS` dan `RELATED_TO`. Ego network memakai daftar tipe Entry→Entry sebagai jalur.
+- Batas entri API dinaikkan ke 10.000 dan UI menambah opsi All.
+- Layout graf melakukan auto-fit ke viewBox agar 433 node tidak terpotong.
+- Label hanya tampil otomatis saat graf kecil tanpa filter relasi; selain itu muncul saat hover.
+- Test retry generator disesuaikan dengan default `max_tokens` 800 di branch ini.
+
+**Hasil:**
+- `uv run pytest -q`: 112 lulus.
+- `npm run build`: sukses, 274,18 kB JS (86,85 kB gzip) dan 27,67 kB CSS.
+- `/api/graph?limit=10000`: 433 node, 11.892 edge, 13 tipe relasi, `truncated=false`.
+- Playwright: pilihan All merender 433 node dan 11.892 edge; filter `MEMBER_OF_HOUSE` merender 52 node dan 44 edge tanpa error console.
+- Screenshot desktop dan mobile sudah diperiksa.
+
+**Temuan:**
+- Dokumen menyebut 26 tipe relasi, tetapi hanya 13 yang benar-benar ada sebagai Entry→Entry di database setelah load. Tipe non-Entry seperti `HAS_FACT`, `IN_CATEGORY`, `WRITTEN_BY`, `CITES`, dan `ALIAS_OF` tidak bisa muncul di peta Entry.
+- Tipe LLM seperti `ALLY_OF` dan `KILLED_BY` masih kosong karena ekstraksi LLM belum dijalankan.
+
+**File yang diubah:**
+- `api/main.py`, `scripts/graph.py`, `tests/test_api.py`, `tests/test_generate.py`
+- `web/index.html`, `web/src/App.jsx`, `web/src/Graph.jsx`, `web/src/styles.css`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-04 - 02:44 - Perbaiki hover navbar dan logo
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Memperbaiki hover menu navigasi dan logo yang terlihat mati dan sempat memunculkan kotak krem besar.
+
+**Catatan:**
+- Penyebab kotak krem: aturan global `button:hover:not(:disabled)` memiliki spesifisitas lebih tinggi daripada `.nav-item:hover` dan `.brand-mark:hover`, sehingga latar emas tombol menimpa latar transparan.
+- Hover nav sekarang memakai `:not(:disabled)` agar menang, dengan warna ungu `--purple`; item aktif memakai `--lilac`.
+- Logo memakai override yang sama sehingga latar dan border tetap transparan saat hover.
+- Transisi hover dipercepat dari 0,6 detik menjadi 0,22 detik.
+
+**Hasil:**
+- Playwright: item nonaktif saat hover `rgb(227, 157, 227)`, item aktif saat hover `rgb(229, 198, 255)`, latar transparan.
+- Playwright: logo saat hover memakai latar dan border transparan, warna teks tetap `rgb(245, 245, 245)`.
+- `npm run build`: sukses.
+
+**File yang diubah:**
+- `web/src/styles.css`, `docs/PROGRESS.md`

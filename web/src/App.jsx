@@ -165,11 +165,11 @@ export default function App() {
             type="button"
             className="brand-mark"
             onClick={() => go("search")}
-            aria-label="Go to the search page"
+            aria-label="DUNE GRAPH RAG, go to the search page"
           >
-            <span className="brand-text">
-              <strong>DUNE LORE GRAPH RAG</strong>
-              <small>Fan archive &amp; retrieval</small>
+            <span className="brand-lockup">
+              <span className="brand-name">DUNE</span>
+              <span className="brand-sub">GRAPH RAG</span>
             </span>
           </button>
 

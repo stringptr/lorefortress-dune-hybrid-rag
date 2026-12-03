@@ -253,7 +253,7 @@ ORDER BY count DESC, name
 GRAPH_NODES_QUERY = """
 MATCH (e:Entry)
 WHERE $category = '' OR (e)-[:IN_CATEGORY]->(:Category {name: $category})
-OPTIONAL MATCH (e)-[r:MENTIONS|RELATED_TO]-(:Entry)
+OPTIONAL MATCH (e)-[r]-(:Entry)
 WITH e, count(r) AS degree
 ORDER BY degree DESC, e.title
 LIMIT $limit
@@ -262,12 +262,18 @@ WITH e, degree, head(collect(DISTINCT c.name)) AS category
 RETURN e.entry_id AS id, e.title AS title, degree, category
 """
 
+ENTRY_EDGE_TYPES = (
+    "MENTIONS|RELATED_TO|HAS_FATHER|HAS_MOTHER|HAS_GRANDFATHER|HAS_GRANDMOTHER|"
+    "HAS_MENTOR|MEMBER_OF_HOUSE|HAS_ENEMY|LOCATED_IN|PART_OF_SYSTEM|RULED|FOUNDED|"
+    "LED|HAS_SPECIES|ALLY_OF|CHILD_OF|SIBLING_OF|KILLED_BY|PARTICIPATED_IN|OCCURRED_AT"
+)
+
 GRAPH_EGO_QUERY = """
 MATCH (s:Entry {{entry_id: $seed}})
-MATCH (s)-[:MENTIONS|RELATED_TO*0..{depth}]-(n:Entry)
+MATCH (s)-[:{types}*0..{depth}]-(n:Entry)
 WHERE $category = '' OR (n)-[:IN_CATEGORY]->(:Category {{name: $category}})
 WITH DISTINCT n
-OPTIONAL MATCH (n)-[r:MENTIONS|RELATED_TO]-(:Entry)
+OPTIONAL MATCH (n)-[r]-(:Entry)
 WITH n, count(r) AS degree
 ORDER BY degree DESC, n.title
 LIMIT $limit
@@ -277,9 +283,8 @@ RETURN n.entry_id AS id, n.title AS title, degree, category
 """
 
 GRAPH_EDGES_QUERY = """
-UNWIND $ids AS id
-MATCH (a:Entry {entry_id: id})-[r:MENTIONS|RELATED_TO]->(b:Entry)
-WHERE b.entry_id IN $ids
+MATCH (a:Entry)-[r]->(b:Entry)
+WHERE a.entry_id IN $ids AND b.entry_id IN $ids
 RETURN a.entry_id AS source, b.entry_id AS target, type(r) AS type,
        r.kind AS kind, r.count AS count
 """
@@ -547,12 +552,12 @@ def categories_endpoint() -> list[CategorySummary]:
 def graph_endpoint(
     seed: str = "",
     depth: int = Query(default=1, ge=1, le=2),
-    limit: int = Query(default=150, ge=10, le=400),
+    limit: int = Query(default=150, ge=10, le=10000),
     category: str = "",
 ) -> GraphResponse:
     try:
         if seed:
-            query = GRAPH_EGO_QUERY.format(depth=depth)
+            query = GRAPH_EGO_QUERY.format(depth=depth, types=ENTRY_EDGE_TYPES)
             nodes = run_query(query, limit=limit + 1, params={"seed": seed, "category": category})
         else:
             nodes = run_query(

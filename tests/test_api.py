@@ -177,7 +177,7 @@ def test_graph_endpoint_returns_nodes_and_edges(monkeypatch):
 
     def fake(cypher, limit=20, params=None):
         seen.append(cypher)
-        if "UNWIND $ids" in cypher:
+        if "RETURN a.entry_id AS source" in cypher:
             return [{"source": "a", "target": "b", "type": "MENTIONS", "kind": None, "count": 2}]
         return [
             {"id": "a", "title": "Arrakis", "degree": 5, "category": "Planets"},
@@ -200,7 +200,7 @@ def test_graph_seed_uses_depth_and_reports_truncation(monkeypatch):
 
     def fake(cypher, limit=20, params=None):
         calls.append((cypher, params))
-        if "UNWIND $ids" in cypher:
+        if "RETURN a.entry_id AS source" in cypher:
             return []
         return [{"id": str(i), "title": f"E{i}", "degree": 0, "category": None} for i in range(11)]
 

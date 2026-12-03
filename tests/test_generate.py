@@ -114,7 +114,7 @@ def test_generate_retries_when_thinking_ate_the_budget():
     result = generate.generate("Who is the father?", chunks=CHUNKS[:1], mode="rag", client=client)
     assert result["answer"] == "Quentin Butler"
     assert client.calls == 2
-    assert client.budgets == [400, 800]
+    assert client.budgets == [800, 1600]
 
 
 def test_generate_requests_no_thinking():

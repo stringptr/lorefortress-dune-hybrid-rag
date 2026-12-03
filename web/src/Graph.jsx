@@ -11,7 +11,8 @@ import {
 
 const WIDTH = 960;
 const HEIGHT = 600;
-const LIMITS = [50, 100, 150, 250];
+const LIMITS = [50, 100, 150, 250, 500, 10000];
+const ALL_LIMIT = 10000;
 
 const PALETTE = ["#f4cf8b", "#e5c6ff", "#e39de3", "#fff5d2", "#c9a86a", "#9e8bd0", "#d0b58f", "#b98fd6"];
 
@@ -47,7 +48,25 @@ function layout(data) {
     .force("x", forceX(WIDTH / 2).strength(0.04))
     .force("y", forceY(HEIGHT / 2).strength(0.04))
     .stop();
-  for (let i = 0; i < 260; i += 1) simulation.tick();
+  const ticks = nodes.length > 250 ? 160 : 260;
+  for (let i = 0; i < ticks; i += 1) simulation.tick();
+
+  const xs = nodes.map((node) => node.x);
+  const ys = nodes.map((node) => node.y);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const spanX = Math.max(maxX - minX, 1);
+  const spanY = Math.max(maxY - minY, 1);
+  const fit = Math.min((WIDTH - 80) / spanX, (HEIGHT - 80) / spanY, 1);
+  const centerX = (minX + maxX) / 2;
+  const centerY = (minY + maxY) / 2;
+  for (const node of nodes) {
+    node.x = (node.x - centerX) * fit + WIDTH / 2;
+    node.y = (node.y - centerY) * fit + HEIGHT / 2;
+  }
+
   return { nodes, edges };
 }
 
@@ -103,6 +122,23 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
     };
   }, [seed, depth, limit, category]);
 
+  const relationOptions = useMemo(() => {
+    const counts = new Map();
+    for (const edge of data.edges) {
+      counts.set(edge.type, (counts.get(edge.type) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort(
+      ([left, leftCount], [right, rightCount]) =>
+        rightCount - leftCount || left.localeCompare(right),
+    );
+  }, [data.edges]);
+
+  useEffect(() => {
+    if (relation && !relationOptions.some(([type]) => type === relation)) {
+      setRelation("");
+    }
+  }, [relation, relationOptions]);
+
   const filtered = useMemo(() => {
     if (!relation) return data;
     const edges = data.edges.filter((edge) => edge.type === relation);
@@ -114,7 +150,7 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
 
   const graph = useMemo(() => layout(filtered), [filtered]);
   // Label all nodes only when the graph is sparse enough; otherwise labels follow hover.
-  const showAllLabels = graph.nodes.length <= 80;
+  const showAllLabels = !relation && graph.nodes.length <= 80;
 
   const neighbours = useMemo(() => {
     if (!hover) return null;
@@ -168,8 +204,11 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
           Relation
           <select value={relation} onChange={(event) => setRelation(event.target.value)}>
             <option value="">All</option>
-            <option value="MENTIONS">MENTIONS</option>
-            <option value="RELATED_TO">RELATED_TO</option>
+            {relationOptions.map(([type, count]) => (
+              <option key={type} value={type}>
+                {type} ({count})
+              </option>
+            ))}
           </select>
         </label>
 
@@ -178,7 +217,7 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
           <select value={limit} onChange={(event) => setLimit(Number(event.target.value))}>
             {LIMITS.map((value) => (
               <option key={value} value={value}>
-                {value}
+                {value === ALL_LIMIT ? "All" : value}
               </option>
             ))}
           </select>
