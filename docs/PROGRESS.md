@@ -427,3 +427,20 @@ Rerun hybrid dengan judge terkalibrasi membuktikan perubahan diterapkan (2 verdi
 **File yang diubah:**
 - `scripts/evaluate.py`, `scripts/cli.py`, `tests/test_evaluate.py`
 - `results/hybrid.jsonl`, `results/hybrid.summary.json`
+
+## 2026-12-03 - 19:33 - Perbaiki prompt enrich yang tak pernah bisa jalan
+
+**Commit:** fd0bec2
+
+**Deskripsi:**
+`enrich` dijalankan pertama kali (LLM_MODEL=qwen2.5:1.5b) dan langsung crash dengan KeyError '"relations"': literal JSON di SYSTEM_PROMPT ditafsirkan str.format sebagai placeholder. Escape kurung kurawal literal, sisakan {relations}, dan tambah test build_messages agar prompt tetap format-safe.
+
+**Catatan:**
+- Bug tak pernah ketahuan karena enrich memang belum pernah dijalankan sebelumnya (data/llm kosong).
+- enrich kini berjalan dengan qwen2.5:1.5b (non-thinking, cocok untuk ekstraksi JSON).
+
+**Hasil:**
+- Unit test: 87 lulus, 3 integration skip (1 test baru).
+
+**File yang diubah:**
+- `scripts/llm.py`, `tests/test_llm_schema.py`
