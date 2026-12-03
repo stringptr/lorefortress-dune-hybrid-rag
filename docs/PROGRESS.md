@@ -384,3 +384,25 @@ Regenerate ketiga masih menyisakan 42/94 jawaban kosong (llm_s 8-12 dtk = dua at
 
 **File yang diubah:**
 - `scripts/generate.py`, `scripts/evaluate.py`, `tests/test_generate.py`
+
+## 2026-12-03 - 14:10 - Analisis run generator qwen2.5, kalibrasi judge, konteks triple
+
+**Commit:** 846ac35
+
+**Deskripsi:**
+Regenerate dengan `LLM_MODEL=qwen2.5:1.5b` (non-thinking) menyelesaikan masalah jawaban kosong: 0/94 kosong, EM hop-1 naik ke 0.34 dan F1 0.47. Analisis 21 jawaban hop-1 yang dinilai salah judge menunjukkan ~6 parafrasa benar dinilai salah (CHOAM, House Ginaz, "Canopus system"), sehingga prompt judge diberi aturan eksplisit: parafrasa benar, qualifier minor benar, parsial dari gold multi-bagian salah, kontradiksi salah. Untuk multi-hop: jawaban hop-2/3 dominan entry buku ("Dune: The Battle of Corrin") karena rantai edge tidak terbawa di prosa chunk; ditambahkan `graph_triples` (triple 1..depth hop dari entry ter-retrieve) yang bisa dimasukkan ke konteks via `--graph-triples`.
+
+**Catatan:**
+- `results/hybrid.jsonl` (qwen2.5:1.5b) dan `results/hybrid.jsonl.qwen3` (qwen3:1.7b) di-commit sebagai perbandingan ablasi model generator.
+- Recall@K/MRR identik di kedua run (0.6452/0.609) - retrieval tidak berubah, yang berubah hanya generator.
+
+**Hasil:**
+- Unit test: 83 lulus, 3 integration skip (4 test baru).
+
+**Temuan:**
+- Judge hop-2/3 sekarang benar menandai salah: jawaban memang entitas yang berbeda, bukan gaya bahasa.
+- Kelemahan multi-hop chunk-RAG adalah temuan E2 yang sah; triple graph adalah kandidat perbaikan dan ablasi E8.
+
+**File yang diubah:**
+- `scripts/evaluate.py`, `scripts/generate.py`, `scripts/retrieval.py`, `scripts/cli.py`
+- `tests/test_generate.py`, `tests/test_retrieval.py`, `README.md`
