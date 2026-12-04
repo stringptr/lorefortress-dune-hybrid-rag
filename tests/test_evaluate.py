@@ -51,7 +51,8 @@ def test_summarize_and_by_hops():
 
 
 def test_judge_must_differ_from_generator(monkeypatch):
-    monkeypatch.setattr(evaluate.config, "RAGAS_JUDGE_MODEL", evaluate.config.LLM_MODEL)
+    monkeypatch.setattr(evaluate.config, "GENERATE_MODEL", "gen-model")
+    monkeypatch.setattr(evaluate.config, "RAGAS_JUDGE_MODEL", "gen-model")
     with pytest.raises(SystemExit):
         evaluate.judge_answer("q", "gold", "pred")
 

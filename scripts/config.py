@@ -38,6 +38,8 @@ LLM_API_KEY = os.getenv("LLM_API_KEY", "ollama")
 # Native Ollama API (no /v1) for things like RAGAS embeddings
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:7b-instruct")
+# Answer generation model (defaults to LLM_MODEL), separate from extraction
+GENERATE_MODEL = os.getenv("GENERATE_MODEL") or LLM_MODEL
 # Extraction can use a cheaper non-thinking model than the generator
 ENRICH_MODEL = os.getenv("ENRICH_MODEL") or LLM_MODEL
 RAGAS_JUDGE_MODEL = os.getenv("RAGAS_JUDGE_MODEL", "qwen3:8b")

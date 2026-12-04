@@ -144,8 +144,9 @@ Set these in `.env` (see `.env.example`); CLI flags override where available.
 | `CHUNK_OVERLAP` | `0` | overlap in characters (`embed --chunk-overlap`) |
 | `RERANK_ENABLED` | `false` | cross-encoder rerank (`ask --rerank/--no-rerank`) |
 | `RERANK_MODEL` | `BAAI/bge-reranker-base` | reranker model |
-| `LLM_MODEL` | `qwen3:1.7b` | extraction and generator |
-| `ENRICH_MODEL` | `LLM_MODEL` | extraction model for `enrich`; use a non-thinking model |
+| `LLM_MODEL` | `qwen3:1.7b` | shared fallback for the roles below |
+| `GENERATE_MODEL` | `LLM_MODEL` | answer generation (`generate`, `evaluate --generate`) |
+| `ENRICH_MODEL` | `LLM_MODEL` | relation extraction model for `enrich`; use a non-thinking model |
 | `RAGAS_JUDGE_MODEL` | `qwen3:8b` | RAGAS judge, must differ from the generator |
 | `RAGAS_EMBED_MODEL` | `nomic-embed-text` | Ollama embedding model for RAGAS answer relevancy |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | native Ollama API (embeddings) |
