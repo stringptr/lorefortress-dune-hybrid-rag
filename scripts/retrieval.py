@@ -38,12 +38,16 @@ def link_query(text: str, index: dict[str, str]) -> list[str]:
     return found
 
 
-def rrf(rankings: list[list[str]], k: int = RRF_K) -> list[str]:
-    """Reciprocal rank fusion; deterministic ties by entry id."""
+def rrf(rankings: list[list[str]], k: int = RRF_K, weights: list[float] | None = None) -> list[str]:
+    """Reciprocal rank fusion; deterministic ties by entry id.
+
+    `weights` scales each ranking's contribution (weighted-fusion ablation, E8).
+    """
     scores: Counter[str] = Counter()
-    for ranking in rankings:
+    for index, ranking in enumerate(rankings):
+        weight = weights[index] if weights else 1.0
         for rank, item in enumerate(ranking, 1):
-            scores[item] += 1 / (k + rank)
+            scores[item] += weight / (k + rank)
     return [item for item, _ in sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))]
 
 
@@ -213,7 +217,8 @@ def retrieve(
                 f"retrieve: vector={len(vector_ranked)} graph={len(graph_ranked)} seeds={len(seeds)}"
             )
             started = time.perf_counter()
-            ranked = rrf([vector_ranked, graph_ranked])[:top_k]
+            ranked = rrf([vector_ranked, graph_ranked],
+                         weights=[1.0, config.HYBRID_GRAPH_WEIGHT])[:top_k]
             timings["fusion_s"] = round(time.perf_counter() - started, 4)
             progress.log(f"retrieve: fused -> {len(ranked)} entries")
     except Exception as exc:  # noqa: BLE001 - report an unreachable store instead of crashing

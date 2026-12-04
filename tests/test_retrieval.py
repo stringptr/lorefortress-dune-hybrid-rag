@@ -5,6 +5,20 @@ def test_rrf_prefers_items_ranked_by_both():
     assert retrieval.rrf([["a", "b"], ["b", "c"]])[:2] == ["b", "a"]
 
 
+def test_rrf_weights_let_a_ranking_dominate():
+    rankings = [["v1", "v2"], ["g1", "g2"]]
+    # Equal weights tie at every rank position; alphabetical tie-break puts g1 first.
+    assert retrieval.rrf(rankings)[0] == "g1"
+    # Halving the graph weight lets vector entries lead; quintupling it flips the order.
+    assert retrieval.rrf(rankings, weights=[1.0, 0.4])[0] == "v1"
+    assert retrieval.rrf(rankings, weights=[1.0, 5.0])[0] == "g1"
+
+
+def test_rrf_default_weights_match_plain_rrf():
+    rankings = [["a", "b", "c"], ["b", "d"]]
+    assert retrieval.rrf(rankings, weights=[1.0, 1.0]) == retrieval.rrf(rankings)
+
+
 def test_link_query_matches_whole_phrases_only():
     index = {"paul atreides": "paul-atreides", "arrakis": "arrakis", "ark": "ark"}
     assert retrieval.link_query("Who rules Arrakis?", index) == ["arrakis"]

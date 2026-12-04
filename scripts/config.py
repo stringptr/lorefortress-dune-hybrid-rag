@@ -30,6 +30,10 @@ EMBED_MODEL = os.getenv("EMBED_MODEL", "BAAI/bge-small-en-v1.5")
 CHUNK_TARGET = int(os.getenv("CHUNK_TARGET", "700"))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "0"))
 
+# Weighted-fusion ablation (E8): scale the graph ranking's RRF contribution.
+# 1.0 = plain RRF; 0.5 = semantic-leaning; 2.0 = graph-leaning.
+HYBRID_GRAPH_WEIGHT = float(os.getenv("HYBRID_GRAPH_WEIGHT", "1.0"))
+
 RERANK_ENABLED = os.getenv("RERANK_ENABLED", "false").lower() in {"1", "true", "yes", "on"}
 RERANK_MODEL = os.getenv("RERANK_MODEL", "BAAI/bge-reranker-base")
 
