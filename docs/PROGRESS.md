@@ -583,3 +583,20 @@ Menutup dua eksperimen yang masih belum punya command. E7: `hybridrag ragas` mem
 
 **File yang diubah:**
 - `notebooks/enrich_colab.ipynb` (baru)
+
+## 2026-12-04 - 02:11 - Dedupe triple dari loop greedy decoding
+
+**Commit:** 9e6970d
+
+**Deskripsi:**
+Ekstraktor 7B (bartowski Qwen2.5-7B Q4_K_M di Colab) berulang di temperature 0: satu halaman memasangkan (Ajax, HAS_MENTOR, Hecate) sepuluh kali di antara 14 relasi; 3 dari 6 halaman awal punya triple duplikat. Graph tidak terpengaruh karena `load` memakai MERGE dengan edge_id deterministik, tetapi cache dan hitungan E6 tergembungkan. `validate_relations` kini hanya menerima kemunculan pertama dari setiap triple (subject, relation, object) per halaman; sisanya ditolak dengan reason `duplicate triple`, dan `enrich` melaporkan `duplicate_triples` per run.
+
+**Catatan:**
+- Tidak ada perubahan sampling; hasil tetap deterministik.
+- Kualitas semantik pilihan relasi (mis. HAS_MENTOR dipakai longgar) adalah wilayah E6, bukan bug.
+
+**Hasil:**
+- Unit test: 97 lulus, 3 integration skip (1 test baru).
+
+**File yang diubah:**
+- `scripts/llm.py`, `tests/test_llm_schema.py`
