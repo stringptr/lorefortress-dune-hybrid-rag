@@ -549,3 +549,20 @@ Menutup dua eksperimen yang masih belum punya command. E7: `hybridrag ragas` mem
 - `scripts/ragas_eval.py` (baru), `scripts/generate.py`, `scripts/evaluate.py`, `scripts/gold.py`, `scripts/cli.py`, `scripts/config.py`
 - `tests/test_evaluate.py`, `tests/test_generate.py`, `tests/test_gold.py`
 - `gold/extraction/` (guide + gold.csv), `.env.example`, `README.md`, `pyproject.toml`, `uv.lock`
+
+## 2026-12-04 - 01:20 - Pisahkan env model ekstraksi dan generator
+
+**Commit:** 73dfe6b
+
+**Deskripsi:**
+`LLM_MODEL` sebelumnya dipakai dua peran (ekstraksi enrich dan generator jawaban), sehingga mengganti satu diam-diam mengubah yang lain. Kini `GENERATE_MODEL` mengatur generator (`generate`, `evaluate --generate`) dengan fallback ke `LLM_MODEL`; `ENRICH_MODEL` tetap untuk ekstraksi. Guard judge kini membandingkan dengan generator efektif, dan summary evaluasi mencatat model generator untuk provenance antar run.
+
+**Catatan:**
+- `gold draft --polish` tetap memakai LLM_MODEL (perapian draf, bukan bagian eksperimen).
+- Tanpa GENERATE_MODEL/ENRICH_MODEL di .env, perilaku identik dengan sebelumnya.
+
+**Hasil:**
+- Unit test: 96 lulus, 3 integration skip.
+
+**File yang diubah:**
+- `scripts/config.py`, `scripts/generate.py`, `scripts/evaluate.py`, `tests/test_evaluate.py`, `.env.example`, `README.md`
