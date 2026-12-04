@@ -600,3 +600,20 @@ Ekstraktor 7B (bartowski Qwen2.5-7B Q4_K_M di Colab) berulang di temperature 0: 
 
 **File yang diubah:**
 - `scripts/llm.py`, `tests/test_llm_schema.py`
+
+## 2026-12-04 - 09:56 - Ablasi weighted RRF untuk E8
+
+**Commit:** c6706ec
+
+**Deskripsi:**
+`rrf` menerima bobot opsional per ranking, dan hybrid menskalakan kontribusi ranking graph dengan `HYBRID_GRAPH_WEIGHT` (default 1.0 = RRF polos, hasil tidak berubah). Satu parameter menutup varian semantic-first (bobot rendah) dan graph-first (bobot tinggi) sebagai titik ekstrem, sehingga ablasi fusion dijalankan lewat env + `--output` alih-alih menambah METHODS. Metrik retrieval-level (Recall@K/MRR) tidak butuh LLM, jadi ablasi ini nyaris gratis.
+
+**Catatan:**
+- `METHODS` tetap 4; tabel utama E1 tidak berubah, weighted variant masuk tabel E8.
+- Test bobot memakai ranking disjoint (item di dua list ikut terbobot - desain awal test salah math).
+
+**Hasil:**
+- Unit test: 98 lulus; test alias `test_committed_aliases_point_to_real_entries` gagal karena data/parsed kosong di sandbox (korpus dipindah pengguna) - bukan regresi kode, kembali lulus begitu korpus ada.
+
+**File yang diubah:**
+- `scripts/retrieval.py`, `scripts/config.py`, `tests/test_retrieval.py`
