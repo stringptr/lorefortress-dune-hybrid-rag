@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from functools import lru_cache
 
 from fastembed import TextEmbedding
 from fastembed.rerank.cross_encoder import TextCrossEncoder
@@ -9,6 +10,11 @@ from qdrant_client.models import Distance, FieldCondition, Filter, MatchAny, Poi
 
 from . import config, progress
 from .parse import chunk_text, load_entries
+
+
+@lru_cache(maxsize=1)
+def embedding_model() -> TextEmbedding:
+    return TextEmbedding(model_name=config.EMBED_MODEL)
 
 
 def build_chunks(
@@ -79,7 +85,7 @@ def embed(
 
     client = QdrantClient(url=config.QDRANT_URL)
     progress.log(f"embed: loading {config.EMBED_MODEL}")
-    model = TextEmbedding(model_name=config.EMBED_MODEL)
+    model = embedding_model()
     dim = len(next(iter(model.embed(["dimension probe"]))))
     progress.log(f"embed: dim={dim}, collection={config.QDRANT_COLLECTION}")
     ensure_collection(client, config.QDRANT_COLLECTION, dim, recreate)
@@ -156,7 +162,7 @@ def chunks_for_entries(entry_ids: list[str], per_entry: int = 2, query: str | No
 def search(text: str, top_k: int = 5, rerank: bool | None = None) -> list[dict]:
     use_rerank = config.RERANK_ENABLED if rerank is None else rerank
     client = QdrantClient(url=config.QDRANT_URL)
-    model = TextEmbedding(model_name=config.EMBED_MODEL)
+    model = embedding_model()
     vector = next(iter(model.embed([text]))).tolist()
 
     candidates = max(top_k * 4, 20) if use_rerank else top_k
@@ -168,6 +174,7 @@ def search(text: str, top_k: int = 5, rerank: bool | None = None) -> list[dict]:
             "title": hit.payload["title"],
             "section": hit.payload["section"],
             "text": hit.payload["text"],
+            "url": hit.payload["url"],
         }
         for hit in hits
     ]
@@ -181,6 +188,4 @@ def search(text: str, top_k: int = 5, rerank: bool | None = None) -> list[dict]:
         rows.sort(key=lambda row: -row["rerank_score"])
         rows = rows[:top_k]
 
-    for row in rows:
-        row["text"] = row["text"][:240]
     return rows
