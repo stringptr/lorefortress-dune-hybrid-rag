@@ -9,12 +9,17 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
   "beautifulsoup4>=4.15.0",
+  "langchain-ollama>=1.2.0",
+  "langchain-openai>=1.8.6",
   "lxml>=6.2.1",
   "neo4j>=6.4.1",
   "openai>=3.61.0",
+  "pandas>=3.1.2",
   "python-dotenv>=1.2.4",
   "qdrant-client[fastembed]>=1.20.0",
+  "ragas>=0.4.4",
   "requests>=2.34.2",
+  "scipy>=1.18.1",
   "tqdm>=4.70.0",
 ]
 

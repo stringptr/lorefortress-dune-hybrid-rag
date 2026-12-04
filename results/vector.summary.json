@@ -1,0 +1,54 @@
+{
+  "method": "vector",
+  "generate": false,
+  "judge": false,
+  "with_triples": false,
+  "queries": 94,
+  "recall@3": 0.4132,
+  "precision@3": 0.3191,
+  "recall@5": 0.4652,
+  "precision@5": 0.2447,
+  "recall@10": 0.5277,
+  "precision@10": 0.1603,
+  "mrr": 0.7324,
+  "latency_p50_s": 0.3984,
+  "latency_p95_s": 0.4467,
+  "by_hops": {
+    "1": {
+      "queries": 41,
+      "recall@3": 0.6262,
+      "precision@3": 0.3821,
+      "recall@5": 0.6418,
+      "precision@5": 0.2829,
+      "recall@10": 0.7038,
+      "precision@10": 0.2016,
+      "mrr": 0.8508,
+      "latency_p50_s": 0.3864,
+      "latency_p95_s": 0.4399
+    },
+    "2": {
+      "queries": 30,
+      "recall@3": 0.3,
+      "precision@3": 0.3,
+      "recall@5": 0.3778,
+      "precision@5": 0.2267,
+      "recall@10": 0.4555,
+      "precision@10": 0.1367,
+      "mrr": 0.6739,
+      "latency_p50_s": 0.4093,
+      "latency_p95_s": 0.4467
+    },
+    "3": {
+      "queries": 23,
+      "recall@3": 0.1812,
+      "precision@3": 0.2319,
+      "recall@5": 0.2645,
+      "precision@5": 0.2,
+      "recall@10": 0.308,
+      "precision@10": 0.1174,
+      "mrr": 0.5975,
+      "latency_p50_s": 0.3984,
+      "latency_p95_s": 0.4383
+    }
+  }
+}

@@ -135,6 +135,22 @@ hybridrag bench growth --subset 25 50 100 --yes                # E5 (destructive
 `bench_*.json`). `bench growth` replaces the loaded graph and Qdrant collection at every
 subset, so only run it when nobody else is using the stores.
 
+## Extraction quality (E6) and RAGAS (E7)
+
+```sh
+uv run hybridrag gold extract-sheets          # blank gold sheet, all entries
+uv run hybridrag gold check-extraction        # validate after annotating
+uv run hybridrag gold score-extraction        # P/R/F1 -> results/extraction.summary.json
+
+uv run hybridrag evaluate --method hybrid --generate   # jsonl must contain context_texts
+podman compose exec ollama ollama pull nomic-embed-text
+uv run hybridrag ragas --input results/hybrid.jsonl    # -> results/ragas_summary.json
+```
+
+The extraction sheet format is described in `gold/extraction/EXTRACTION_GUIDE.md`. RAGAS
+uses `RAGAS_JUDGE_MODEL` (must differ from the generator) and `RAGAS_EMBED_MODEL` through
+Ollama.
+
 ## Configuration
 
 Set these in `.env` (see `.env.example`); CLI flags override where available.
@@ -146,8 +162,12 @@ Set these in `.env` (see `.env.example`); CLI flags override where available.
 | `CHUNK_OVERLAP` | `0` | overlap in characters (`embed --chunk-overlap`) |
 | `RERANK_ENABLED` | `false` | cross-encoder rerank (`ask --rerank/--no-rerank`) |
 | `RERANK_MODEL` | `BAAI/bge-reranker-base` | reranker model |
-| `LLM_MODEL` | `qwen3:1.7b` | extraction and generator |
+| `LLM_MODEL` | `qwen3:1.7b` | shared fallback for the roles below |
+| `GENERATE_MODEL` | `LLM_MODEL` | answer generation (`generate`, `evaluate --generate`) |
+| `ENRICH_MODEL` | `LLM_MODEL` | relation extraction model for `enrich`; use a non-thinking model |
 | `RAGAS_JUDGE_MODEL` | `qwen3:8b` | RAGAS judge, must differ from the generator |
+| `RAGAS_EMBED_MODEL` | `nomic-embed-text` | Ollama embedding model for RAGAS answer relevancy |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | native Ollama API (embeddings) |
 | `GOLD_ANNOTATOR_A_MODEL` | `qwen3:1.7b` | gold-set annotator A |
 | `GOLD_ANNOTATOR_B_MODEL` | `qwen3:4b` | gold-set annotator B (independent) |
 | `GOLD_ADJUDICATOR_MODEL` | `qwen3:8b` | resolves annotator disagreements |

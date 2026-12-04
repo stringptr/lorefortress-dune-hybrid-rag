@@ -136,7 +136,7 @@ def generate(
     prompt = f"Context:\n{context}\n\nQuestion: {text}" if mode == "rag" else f"Question: {text}"
     client = client or OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY)
     started = time.perf_counter()
-    answer = _chat(client, model or config.LLM_MODEL, system, prompt)
+    answer = _chat(client, model or config.GENERATE_MODEL, system, prompt)
     return {
         "mode": mode,
         "answer": answer,

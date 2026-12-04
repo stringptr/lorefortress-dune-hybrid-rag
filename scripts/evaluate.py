@@ -199,8 +199,8 @@ def judge_answer(
     if gold_contained(predicted, gold):
         return {"correct": True, "reason": "gold answer contained in prediction"}
     model = model or config.RAGAS_JUDGE_MODEL
-    if model == config.LLM_MODEL:
-        raise SystemExit("RAGAS_JUDGE_MODEL must differ from LLM_MODEL")
+    if model == config.GENERATE_MODEL:
+        raise SystemExit("RAGAS_JUDGE_MODEL must differ from the generator (GENERATE_MODEL)")
     client = client or OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY)
     messages = [
         {"role": "system", "content": JUDGE_SYSTEM},
@@ -289,6 +289,9 @@ def evaluate(
             )
             record["answer"] = generated.get("answer", "")
             record["citations"] = generated.get("citations", [])
+            record["context_texts"] = [
+                c.get("text", "") for c in generated.get("contexts", []) if c.get("text")
+            ]
             core = strip_citation(record["answer"])
             record["em"] = exact_match(core, record["gold_answer"])
             record["f1"] = token_f1(core, record["gold_answer"])
@@ -306,6 +309,7 @@ def evaluate(
 
     summary = {
         "method": method,
+        "generator": config.GENERATE_MODEL,
         "generate": generate_answers,
         "judge": judge,
         "with_triples": with_triples,

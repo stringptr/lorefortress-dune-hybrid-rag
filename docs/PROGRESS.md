@@ -427,6 +427,7 @@ Rerun hybrid dengan judge terkalibrasi membuktikan perubahan diterapkan (2 verdi
 **File yang diubah:**
 - `scripts/evaluate.py`, `scripts/cli.py`, `tests/test_evaluate.py`
 - `results/hybrid.jsonl`, `results/hybrid.summary.json`
+
 ## 2026-12-02 - 14:44 - UI React + FastAPI untuk demo retrieval
 
 **Commit:** d442f16
@@ -612,6 +613,34 @@ Menambah empat hal. Tab Evaluasi punya tombol "Bandingkan metode" yang menjalank
 **File yang diubah:**
 - `api/main.py`, `scripts/generate.py`, `web/src/App.jsx`, `web/src/Ask.jsx`, `web/src/Evaluate.jsx`, `web/src/styles.css`, `tests/test_api.py`, `tests/test_generate.py`, `README.md`, `docs/PROGRESS.md`
 
+## 2026-12-03 - 18:37 - UI dirombak meniru duneawakening.com
+
+**Commit:** (belum; git worktree di repo ini rusak — `.git` menunjuk ke `lostmediawiki/.git/worktrees/UI` yang tidak ada, jadi belum bisa commit)
+
+**Deskripsi:**
+Mengubah seluruh tampilan web UI agar mirip duneawakening.com (halaman utama, universe-of-dune, media, game-updates): palet emas `#f4cf8b` di atas hitam, aksen krem `#fff5d2`, hover ungu `#e39de3`/`#e5c6ff`, kartu hitam-50% radius 8px, font Archivo (pengganti TT Firs Neue) + Raleway (font body asli situs), ikon berlian (rotated square) ala situs, transisi `cubic-bezier(0.94, 0.17, 0.11, 0.73)`, dan footer gaya situs. Semua teks UI dialihbahasakan ke Inggris sesuai situs referensi.
+
+**Catatan:**
+- Struktur fungsi tidak berubah: lima view tetap (Search, Ask, Browse, Map, Evaluate), tab & URL params tetap; hanya bahasa, tema, header, hero, kartu, tombol, dan footer yang diubah.
+- View Search kini punya landing hero (judul besar uppercase + eyebrow lowercase ala "the universe").
+- Status layanan (Qdrant/Neo4j/LLM) dan jumlah chunk dipindah dari navbar ke footer, ditata ulang seperti baris legal situs referensi; footer menambah disclaimer fan-made.
+- Palet node graf diganti ke keluarga warna emas/ungu situs; atmosfer debu/bukit pasir dipertahankan tapi dinetralkan ke abu gelap.
+- Kelas legacy (`.detail*`, `.health-row`, `.status`, `.sub`) dipertahankan walau tak dipakai JSX, sesuai aturan surgical changes.
+- Tanpa aset/gambar dari situs referensi (hak cipta); tanpa dependensi baru; tanpa router/offcanvas/newsletter.
+
+**Hasil:**
+- `npm run build`: sukses, 273,66 kB JS (85,58 kB gzip) dan 27,77 kB CSS (6,08 kB gzip).
+- `vite preview` + curl: HTML, JS, CSS semuanya 200 dan `lang="en"` ter-serve.
+- Audit kelas: semua `className` di JSX ada padanannya di styles.css baru.
+- Verifikasi visual via screenshot tidak bisa dilakukan (tidak ada playwright/chromium di sandbox ini) — perlu cek mata manusia di `npm run dev`.
+
+**Temuan:**
+- TT Firs Neue itu font komersial, jadi dipakai Archivo sebagai pendekat terdekat di Google Fonts; Raleway persis sama karena gratis.
+- Diamond marker situs ternyata sekadar `<rect transform="rotate(45)">` 12x11 — direplikasi sebagai data-URI di CSS var, tak butuh komponen React.
+
+**File yang diubah:**
+- `web/index.html`, `web/src/styles.css` (rombak total), `web/src/App.jsx`, `web/src/PromptBox.jsx`, `web/src/Ask.jsx`, `web/src/Browse.jsx`, `web/src/Evaluate.jsx`, `web/src/Graph.jsx`, `web/src/EntryDetail.jsx`, `web/src/RelationMap.jsx`, `README.md`, `docs/PROGRESS.md`
+
 ## 2026-12-03 - 19:25 - Artikel wiki dari prosa hasil parse
 
 **Commit:** (belum)
@@ -685,6 +714,40 @@ Tab Tanya menampilkan pertanyaan sebagai bubble dan jawaban sebagai kartu, lalu 
 **File yang diubah:**
 - `web/src/Ask.jsx`, `web/src/styles.css`, `README.md`, `docs/PROGRESS.md`
 
+## 2026-12-03 - 19:33 - Perbaiki prompt enrich yang tak pernah bisa jalan
+
+**Commit:** fd0bec2
+
+**Deskripsi:**
+`enrich` dijalankan pertama kali (LLM_MODEL=qwen2.5:1.5b) dan langsung crash dengan KeyError '"relations"': literal JSON di SYSTEM_PROMPT ditafsirkan str.format sebagai placeholder. Escape kurung kurawal literal, sisakan {relations}, dan tambah test build_messages agar prompt tetap format-safe.
+
+**Catatan:**
+- Bug tak pernah ketahuan karena enrich memang belum pernah dijalankan sebelumnya (data/llm kosong).
+- enrich kini berjalan dengan qwen2.5:1.5b (non-thinking, cocok untuk ekstraksi JSON).
+
+**Hasil:**
+- Unit test: 87 lulus, 3 integration skip (1 test baru).
+
+**File yang diubah:**
+- `scripts/llm.py`, `tests/test_llm_schema.py`
+
+## 2026-12-03 - 20:21 - enrich: think=false dan retry untuk model ekstraksi
+
+**Commit:** 201a1a2
+
+**Deskripsi:**
+34 cache enrich pertama semuanya kosong ("missing relations list") karena model ekstraksi Qwen3.5-2B (thinking) menghabiskan budget di reasoning, dan `scripts/llm.py` belum punya proteksi apa pun. Ekstraksi kini: request `think:false` via `extra_body` dengan fallback bertingkat (json -> plain), strip blok `<think>` tertutup maupun tidak, retry sekali saat konten kosong, `max_tokens=1024`, dan teks halaman dipotong 12000->9000 karakter agar JSON 30 relasi muat di context window.
+
+**Catatan:**
+- Cache kosong harus ditimpa dengan `enrich --force` (tanpa --force akan di-skip).
+- Alternatif model: qwen2.5:1.5b/3b non-thinking bebas masalah ini.
+
+**Hasil:**
+- Unit test: 90 lulus, 3 integration skip (3 test baru).
+
+**File yang diubah:**
+- `scripts/llm.py`, `tests/test_llm_schema.py`
+
 ## 2026-12-03 - 20:27 - Menjalankan stack lokal dan memperbaiki jawaban hybrid kosong
 
 **Commit:** (belum)
@@ -712,6 +775,56 @@ Menjalankan Neo4j dan Qdrant lokal, mengisi graf dan vektor, lalu memperbaiki ja
 
 **File yang diubah:**
 - `scripts/generate.py`, `tests/test_generate.py`, `.env.example`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 20:31 - Context window ollama dan diagnosa raw enrich
+
+**Commit:** 8bc7fb8
+
+**Deskripsi:**
+Cache enrich tetap kosong meski think:false terkirim. Tersangka utama: context window default Ollama 4096 token - prompt ekstraksi ~3k token menyisakan terlalu sedikit ruang output untuk model thinking, dan template GGUF impor (hf.co/unsloth) bisa mengabaikan field think. compose.yaml kini menyetel OLLAMA_CONTEXT_LENGTH=8192 (perlu restart container), dan cache enrich kini menyimpan raw_preview konten model ketika halaman tidak menghasilkan relasi, sehingga kegagalan berikutnya self-diagnosing.
+
+**Catatan:**
+- Jalankan `podman compose up -d ollama` lalu `enrich --force`.
+- Kalau raw_preview memperlihatkan blok <think> panjang atau output terpotong, model ekstraksi paling praktis adalah qwen2.5:1.5b/3b non-thinking.
+
+**Hasil:**
+- Unit test: 90 lulus, 3 integration skip (signature extract_relations berubah jadi (payload, raw)).
+
+**File yang diubah:**
+- `scripts/llm.py`, `tests/test_llm_schema.py`, `compose.yaml`
+
+## 2026-12-03 - 20:46 - Diagnosa enrich v2 dan ENRICH_MODEL terpisah
+
+**Commit:** 8c8dee8
+
+**Deskripsi:**
+raw_preview "" tidak bisa membedakan "server mengirim konten kosong" vs "thinking pindah ke field terpisah". Diagnosa cache kini menyimpan finish_reason, jumlah completion token, panjang field reasoning (reasoning_content/thinking), dan repr() konten mentah sebelum strip. Ditambah ENRICH_MODEL (default = LLM_MODEL) supaya model ekstraksi bisa dibedakan dari generator.
+
+**Catatan:**
+- Qwen3.5-2B thinking + JSON grammar diduga konflik menghasilkan konten kosong; jalur terjamin adalah qwen2.5 non-thinking lewat ENRICH_MODEL.
+
+**Hasil:**
+- Unit test: 90 lulus, 3 integration skip.
+
+**File yang diubah:**
+- `scripts/llm.py`, `scripts/config.py`, `tests/test_llm_schema.py`, `.env.example`, `README.md`
+
+## 2026-12-03 - 21:08 - Budget output enrich 1024 -> 3000 token
+
+**Commit:** 720539f
+
+**Deskripsi:**
+Diagnosa cache memperlihatkan 56/64 halaman gagal dengan finish_reason=length tepat di 1024 token: model menulis JSON pretty-print dengan evidence kalimat verbatim sehingga kehabisan budget di tengah array. max_tokens naik ke 3000 (muat di context 8192 dengan prompt ~3k token) dan prompt meminta JSON kompak tanpa indentasi.
+
+**Catatan:**
+- Prasyarat: OLLAMA_CONTEXT_LENGTH=8192 harus aktif di container (cek `podman compose exec ollama sh -c 'echo $OLLAMA_CONTEXT_LENGTH'`); dengan ctx 4096, max_tokens 3000 membuat prompt ikut terpotong.
+- Qwen2.5-1.5B terbukti menghasilkan relasi berkualitas di 8 halaman yang sempat selesai.
+
+**Hasil:**
+- Unit test: 90 lulus, 3 integration skip.
+
+**File yang diubah:**
+- `scripts/llm.py`
 
 ## 2026-12-03 - 21:24 - Reskin UI Dune: Awakening dan sidebar
 
@@ -741,6 +854,44 @@ Mengganti shell tab horizontal dengan sidebar kiri tetap berisi wordmark, lima b
 
 **File yang diubah:**
 - `web/src/App.jsx`, `web/src/styles.css`, `web/src/Graph.jsx`, `web/src/Ask.jsx`, `web/index.html`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 21:25 - Cap 15 relasi pendek dan salvage JSON terpotong
+
+**Commit:** $(git rev-parse --short HEAD~0)
+
+**Deskripsi:**
+Meski context 8192 aktif dan budget 3000 token, banyak halaman masih finish_reason=length: model 1.5B menulis belasan relasi dengan evidence panjang, kadang berulang. Prompt kini membatasi 15 relasi dengan evidence satu kalimat <=200 karakter (worst case ~2k token), dan bila respons tetap terpotong, extract_relations men-salvage objek relasi yang sudah lengkap sebelum titik potong.
+
+**Catatan:**
+- Evidence <=200 karakter tetap verbatim (substring teks); dampak kualitas diukur E6.
+- Bila masih ada halaman length setelah ini, model 1.5b berulang - solusinya ENRICH_MODEL=qwen2.5:3b, bukan kode.
+
+**Hasil:**
+- Unit test: 92 lulus, 3 integration skip (2 test baru).
+
+**File yang diubah:**
+- `scripts/llm.py`, `tests/test_llm_schema.py`
+
+## 2026-12-03 - 22:30 - E6 dan E7: skor ekstraksi dan command RAGAS
+
+**Commit:** c391770 (E7), 717d0ae (E6)
+
+**Deskripsi:**
+Menutup dua eksperimen yang masih belum punya command. E7: `hybridrag ragas` membaca jsonl evaluasi (kini menyimpan `context_texts` teks konteks per query), memakai `RAGAS_JUDGE_MODEL` via langchain-openai dan `RAGAS_EMBED_MODEL` (nomic-embed-text via langchain-ollama - menghindari torch/sentence-transformers) untuk menghitung faithfulness, answer relevancy, context precision, dan context recall ke `results/ragas_summary.json`. E6: `gold extract-sheets` (default semua 433 entri, `--limit` untuk subset), `gold check-extraction` (enum 19 relasi, duplikat, slug), dan `gold score-extraction` yang menghitung P/R/F1 entitas dan relasi per halaman, per tipe relasi, dan per model ke `results/extraction.summary.json`.
+
+**Catatan:**
+- jsonl lama tanpa `context_texts` ditolak dengan pesan jelas; regenerate `evaluate --generate` dulu sebelum `ragas`.
+- Sheet E6 kosong 433 baris di-commit; panduan di `gold/extraction/EXTRACTION_GUIDE.md`.
+- Ragas 0.4.4; import metrik lama masih berfungsi (deprecation warning mengarah ke v1.0).
+
+**Hasil:**
+- Unit test: 96 lulus, 3 integration skip (5 test baru).
+- Smoke: `ragas --limit 1` menolak jsonl lama dengan pesan benar; `gold extract-sheets` menghasilkan 433 baris; `check-extraction` ok pada sheet kosong.
+
+**File yang diubah:**
+- `scripts/ragas_eval.py` (baru), `scripts/generate.py`, `scripts/evaluate.py`, `scripts/gold.py`, `scripts/cli.py`, `scripts/config.py`
+- `tests/test_evaluate.py`, `tests/test_generate.py`, `tests/test_gold.py`
+- `gold/extraction/` (guide + gold.csv), `.env.example`, `README.md`, `pyproject.toml`, `uv.lock`
 
 ## 2026-12-04 - 00:16 - Kembalikan navigasi ke navbar atas
 
@@ -788,33 +939,22 @@ Mengganti logo kotak "DL" menjadi "DUNE" dan menaikkan wordmark menjadi "DUNE LO
 **File yang diubah:**
 - `web/src/PromptBox.jsx` (baru), `web/src/App.jsx`, `web/src/Ask.jsx`, `web/src/styles.css`, `web/index.html`, `README.md`, `docs/PROGRESS.md`
 
-## 2026-12-03 - 18:37 - UI dirombak meniru duneawakening.com
+## 2026-12-04 - 01:20 - Pisahkan env model ekstraksi dan generator
 
-**Commit:** (belum; git worktree di repo ini rusak — `.git` menunjuk ke `lostmediawiki/.git/worktrees/UI` yang tidak ada, jadi belum bisa commit)
+**Commit:** 73dfe6b
 
 **Deskripsi:**
-Mengubah seluruh tampilan web UI agar mirip duneawakening.com (halaman utama, universe-of-dune, media, game-updates): palet emas `#f4cf8b` di atas hitam, aksen krem `#fff5d2`, hover ungu `#e39de3`/`#e5c6ff`, kartu hitam-50% radius 8px, font Archivo (pengganti TT Firs Neue) + Raleway (font body asli situs), ikon berlian (rotated square) ala situs, transisi `cubic-bezier(0.94, 0.17, 0.11, 0.73)`, dan footer gaya situs. Semua teks UI dialihbahasakan ke Inggris sesuai situs referensi.
+`LLM_MODEL` sebelumnya dipakai dua peran (ekstraksi enrich dan generator jawaban), sehingga mengganti satu diam-diam mengubah yang lain. Kini `GENERATE_MODEL` mengatur generator (`generate`, `evaluate --generate`) dengan fallback ke `LLM_MODEL`; `ENRICH_MODEL` tetap untuk ekstraksi. Guard judge kini membandingkan dengan generator efektif, dan summary evaluasi mencatat model generator untuk provenance antar run.
 
 **Catatan:**
-- Struktur fungsi tidak berubah: lima view tetap (Search, Ask, Browse, Map, Evaluate), tab & URL params tetap; hanya bahasa, tema, header, hero, kartu, tombol, dan footer yang diubah.
-- View Search kini punya landing hero (judul besar uppercase + eyebrow lowercase ala "the universe").
-- Status layanan (Qdrant/Neo4j/LLM) dan jumlah chunk dipindah dari navbar ke footer, ditata ulang seperti baris legal situs referensi; footer menambah disclaimer fan-made.
-- Palet node graf diganti ke keluarga warna emas/ungu situs; atmosfer debu/bukit pasir dipertahankan tapi dinetralkan ke abu gelap.
-- Kelas legacy (`.detail*`, `.health-row`, `.status`, `.sub`) dipertahankan walau tak dipakai JSX, sesuai aturan surgical changes.
-- Tanpa aset/gambar dari situs referensi (hak cipta); tanpa dependensi baru; tanpa router/offcanvas/newsletter.
+- `gold draft --polish` tetap memakai LLM_MODEL (perapian draf, bukan bagian eksperimen).
+- Tanpa GENERATE_MODEL/ENRICH_MODEL di .env, perilaku identik dengan sebelumnya.
 
 **Hasil:**
-- `npm run build`: sukses, 273,66 kB JS (85,58 kB gzip) dan 27,77 kB CSS (6,08 kB gzip).
-- `vite preview` + curl: HTML, JS, CSS semuanya 200 dan `lang="en"` ter-serve.
-- Audit kelas: semua `className` di JSX ada padanannya di styles.css baru.
-- Verifikasi visual via screenshot tidak bisa dilakukan (tidak ada playwright/chromium di sandbox ini) — perlu cek mata manusia di `npm run dev`.
-
-**Temuan:**
-- TT Firs Neue itu font komersial, jadi dipakai Archivo sebagai pendekat terdekat di Google Fonts; Raleway persis sama karena gratis.
-- Diamond marker situs ternyata sekadar `<rect transform="rotate(45)">` 12x11 — direplikasi sebagai data-URI di CSS var, tak butuh komponen React.
+- Unit test: 96 lulus, 3 integration skip.
 
 **File yang diubah:**
-- `web/index.html`, `web/src/styles.css` (rombak total), `web/src/App.jsx`, `web/src/PromptBox.jsx`, `web/src/Ask.jsx`, `web/src/Browse.jsx`, `web/src/Evaluate.jsx`, `web/src/Graph.jsx`, `web/src/EntryDetail.jsx`, `web/src/RelationMap.jsx`, `README.md`, `docs/PROGRESS.md`
+- `scripts/config.py`, `scripts/generate.py`, `scripts/evaluate.py`, `tests/test_evaluate.py`, `.env.example`, `README.md`
 
 ## 2026-12-04 - 02:35 - Restyle branch dengan logo minimalis dan relasi lengkap
 

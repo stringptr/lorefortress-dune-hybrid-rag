@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 
-from . import bench, evaluate, generate, gold, graph, llm, parse, progress, retrieval, scrape, stats, vector
+from . import bench, evaluate, generate, gold, graph, llm, parse, progress, ragas_eval, retrieval, scrape, stats, vector
 from .query import ask, verify
 
 
@@ -110,6 +110,12 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("verify", help="run the canned end-to-end checks", parents=[common])
     sub.add_parser("compare", help="side-by-side table of results/*.summary.json", parents=[common])
 
+    ragas_p = sub.add_parser("ragas", help="RAGAS scores over an evaluate results jsonl (E7)",
+                             parents=[common])
+    ragas_p.add_argument("--input", default="results/hybrid.jsonl")
+    ragas_p.add_argument("--limit", type=int, default=None)
+    ragas_p.add_argument("--output", default=None, help="results file name (default ragas_summary.json)")
+
     gold_p = sub.add_parser("gold", help="build the gold query set with LLM annotators", parents=[common])
     gold_sub = gold_p.add_subparsers(dest="gold_command", required=True)
 
@@ -127,6 +133,16 @@ def main(argv: list[str] | None = None) -> None:
     sheets_p = gold_sub.add_parser("sheets", help="write prefilled annotation CSVs for human annotators",
                                    parents=[common])
     sheets_p.add_argument("--force", action="store_true", help="overwrite sheets that already contain annotations")
+
+    extraction_p = gold_sub.add_parser("extract-sheets", help="write a blank gold-extraction sheet (E6)",
+                                       parents=[common])
+    extraction_p.add_argument("--limit", type=int, default=None, help="only the first N entries (default: all)")
+    extraction_p.add_argument("--force", action="store_true", help="overwrite the existing sheet")
+
+    gold_sub.add_parser("check-extraction", help="validate gold/extraction/gold.csv before scoring",
+                        parents=[common])
+    gold_sub.add_parser("score-extraction", help="precision/recall of extraction vs the gold sheet (E6)",
+                        parents=[common])
 
     gold_sub.add_parser("check", help="validate the annotation sheets before merging", parents=[common])
 
@@ -193,6 +209,8 @@ def main(argv: list[str] | None = None) -> None:
         _print(stats.stats())
     elif args.command == "compare":
         _print(evaluate.compare_results())
+    elif args.command == "ragas":
+        _print(ragas_eval.run_ragas(args.input, limit=args.limit, output=args.output))
     elif args.command == "verify":
         _print(verify())
     elif args.command == "gold":
@@ -206,6 +224,12 @@ def _run_gold(args) -> dict:
         return gold.annotate(args.annotator, limit=args.limit)
     if args.gold_command == "sheets":
         return gold.sheets(force=args.force)
+    if args.gold_command == "extract-sheets":
+        return gold.extract_sheets(limit=args.limit, force=args.force)
+    if args.gold_command == "check-extraction":
+        return gold.check_extraction()
+    if args.gold_command == "score-extraction":
+        return gold.score_extraction()
     if args.gold_command == "check":
         return gold.check_sheets()
     if args.gold_command == "merge":

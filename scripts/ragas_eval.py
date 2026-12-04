@@ -1,0 +1,86 @@
+"""RAGAS evaluation over an evaluate results jsonl (E7)."""
+
+from __future__ import annotations
+
+import json
+
+from . import config, progress
+
+METRICS = ("faithfulness", "answer_relevancy", "context_precision", "context_recall")
+
+
+def load_rows(path: str, limit: int | None = None) -> list[dict]:
+    with open(path, encoding="utf-8") as fh:
+        rows = [json.loads(line) for line in fh if line.strip()]
+    usable = [row for row in rows if row.get("answer") and row.get("context_texts")]
+    if limit:
+        usable = usable[:limit]
+    return usable
+
+
+def build_samples(rows: list[dict]) -> list:
+    from ragas.dataset_schema import SingleTurnSample
+
+    return [
+        SingleTurnSample(
+            user_input=row["question"],
+            response=row["answer"],
+            retrieved_contexts=row["context_texts"],
+            reference=row.get("gold_answer", ""),
+        )
+        for row in rows
+    ]
+
+
+def run_ragas(input_path: str, limit: int | None = None, output: str | None = None) -> dict:
+    from langchain_ollama import OllamaEmbeddings
+    from langchain_openai import ChatOpenAI
+    from ragas import evaluate
+    from ragas.embeddings import LangchainEmbeddingsWrapper
+    from ragas.llms import LangchainLLMWrapper
+    from ragas.metrics import (
+        answer_relevancy,
+        context_precision,
+        context_recall,
+        faithfulness,
+    )
+
+    if config.RAGAS_JUDGE_MODEL == config.LLM_MODEL:
+        raise SystemExit("RAGAS_JUDGE_MODEL must differ from LLM_MODEL")
+    rows = load_rows(input_path, limit)
+    if not rows:
+        raise SystemExit(f"no usable rows in {input_path}; run `evaluate --generate` first")
+
+    progress.log(f"ragas: {len(rows)} rows, judge={config.RAGAS_JUDGE_MODEL}")
+    judge = LangchainLLMWrapper(
+        ChatOpenAI(
+            model=config.RAGAS_JUDGE_MODEL,
+            base_url=config.LLM_BASE_URL,
+            api_key=config.LLM_API_KEY,
+            temperature=0,
+        )
+    )
+    embeddings = LangchainEmbeddingsWrapper(
+        OllamaEmbeddings(model=config.RAGAS_EMBED_MODEL, base_url=config.OLLAMA_BASE_URL)
+    )
+    result = evaluate(
+        dataset=build_samples(rows),
+        metrics=[faithfulness, answer_relevancy, context_precision, context_recall],
+        llm=judge,
+        embeddings=embeddings,
+        show_progress=True,
+    )
+
+    frame = result.to_pandas()
+    scores = {metric: round(float(frame[metric].mean()), 4) for metric in METRICS if metric in frame}
+    report = {
+        "input": input_path,
+        "queries": len(rows),
+        "judge": config.RAGAS_JUDGE_MODEL,
+        "embedding": config.RAGAS_EMBED_MODEL,
+        "metrics": scores,
+    }
+    path = config.RESULTS / (output or "ragas_summary.json")
+    config.RESULTS.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {**report, "output": str(path)}
