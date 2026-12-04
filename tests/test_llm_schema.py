@@ -146,3 +146,19 @@ def test_confidence_is_clamped():
     }
     valid, _ = validate_relations(payload, BODY)
     assert valid[0]["confidence"] == 1.0
+
+
+def test_duplicate_triples_are_rejected_once_kept():
+    payload = {
+        "relations": [
+            {"subject": "Abulurd", "relation": "HAS_MENTOR", "object": "Vorian Atreides",
+             "evidence": "Abulurd was mentored by Vorian Atreides.", "confidence": 0.9},
+            {"subject": "Abulurd", "relation": "HAS_MENTOR", "object": "Vorian Atreides",
+             "evidence": "Abulurd was mentored by Vorian Atreides.", "confidence": 0.9},
+            {"subject": "Abulurd", "relation": "HAS_FATHER", "object": "Quentin Butler",
+             "evidence": "He was the son of Quentin Butler.", "confidence": 0.9},
+        ]
+    }
+    valid, rejected = validate_relations(payload, BODY)
+    assert len(valid) == 2
+    assert [r["reason"] for r in rejected] == ["duplicate triple"]

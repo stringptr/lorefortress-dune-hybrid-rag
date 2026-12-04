@@ -114,6 +114,7 @@ def extract_relations(client: OpenAI, messages: list[dict], attempts: int = 2) -
 def validate_relations(payload: dict, body_text: str) -> tuple[list[dict], list[dict]]:
     valid: list[dict] = []
     rejected: list[dict] = []
+    seen: set[tuple[str, str, str]] = set()
     cleaned_body = _clean(body_text)
     items = payload.get("relations") if isinstance(payload, dict) else None
     if not isinstance(items, list):
@@ -138,7 +139,11 @@ def validate_relations(payload: dict, body_text: str) -> tuple[list[dict], list[
             rejected.append({"reason": f"relation not allowed: {relation}", "item": item})
         elif not evidence or evidence not in cleaned_body:
             rejected.append({"reason": "evidence not found in text", "item": item})
+        elif (subject, relation, obj) in seen:
+            # greedy decoding at temperature 0 repeats triples; the graph merges them anyway
+            rejected.append({"reason": "duplicate triple", "item": item})
         else:
+            seen.add((subject, relation, obj))
             valid.append(
                 {
                     "subject": subject,
@@ -158,7 +163,7 @@ def enrich(limit: int | None = None, force: bool = False) -> dict:
     client = OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY)
 
     processed = cached = 0
-    total_valid = total_rejected = 0
+    total_valid = total_rejected = total_duplicates = 0
     progress.log(f"enrich: {len(entries)} entries with {config.ENRICH_MODEL}")
     tracker = progress.bar(entries, len(entries), "enrich")
     for entry in tracker:
@@ -176,6 +181,7 @@ def enrich(limit: int | None = None, force: bool = False) -> dict:
             rejected.append({"reason": "empty or unparseable model output", **diag})
         total_valid += len(valid)
         total_rejected += len(rejected)
+        total_duplicates += sum(1 for r in rejected if r.get("reason") == "duplicate triple")
         path.write_text(
             json.dumps(
                 {
@@ -200,6 +206,7 @@ def enrich(limit: int | None = None, force: bool = False) -> dict:
         "cached": cached,
         "valid_triples": total_valid,
         "rejected_triples": total_rejected,
+        "duplicate_triples": total_duplicates,
         "valid_rate": round(total_valid / checks, 3) if checks else 0,
         "cache": str(config.LLM_CACHE),
     }
