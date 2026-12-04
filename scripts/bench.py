@@ -100,12 +100,13 @@ def growth(subsets: tuple[int, ...] = (25, 50, 100), mode: str = "structured") -
         limit = max(1, round(len(all_entries) * percent / 100))
         progress.log(f"bench growth: {percent}% ({limit} entries)")
         loaded = graph.load(limit=limit, mode=mode, reset=True)
-        embedded = vector.embed(limit=limit, recreate=True)
+        embedded = vector.embed(limit=limit)
         snapshot = stats.stats()
         snapshots.append(
             {
                 "percent": percent,
                 "entries": limit,
+                "collection": embedded.get("collection"),
                 "nodes": snapshot["nodes"],
                 "edges": snapshot["edges"],
                 "qdrant_points": snapshot["qdrant_points"],

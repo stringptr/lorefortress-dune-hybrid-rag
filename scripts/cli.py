@@ -106,6 +106,10 @@ def main(argv: list[str] | None = None) -> None:
     growth_p.add_argument("--relations", choices=["structured", "llm", "both"], default="structured")
     growth_p.add_argument("--yes", action="store_true", help="confirm the rebuild")
 
+    sub.add_parser("embed-list", help="list cached Qdrant collections and the active one", parents=[common])
+    use_p = sub.add_parser("embed-use", help="activate a cached collection by name or signature", parents=[common])
+    use_p.add_argument("collection")
+
     sub.add_parser("stats", help="print corpus, graph, and vector counts", parents=[common])
     sub.add_parser("verify", help="run the canned end-to-end checks", parents=[common])
     sub.add_parser("compare", help="side-by-side table of results/*.summary.json", parents=[common])
@@ -205,6 +209,10 @@ def main(argv: list[str] | None = None) -> None:
         ))
     elif args.command == "bench":
         _print(_run_bench(args))
+    elif args.command == "embed-list":
+        _print(vector.list_collections())
+    elif args.command == "embed-use":
+        _print(vector.use_collection(args.collection))
     elif args.command == "stats":
         _print(stats.stats())
     elif args.command == "compare":

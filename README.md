@@ -9,8 +9,9 @@ Graph + vector pipeline over the [Lore Fortress](https://www.lorefortress.com/du
 | `data/raw/` | Cached entry HTML + `manifest.json` (gitignored) |
 | `data/parsed/entries.jsonl` | JSON-LD fact card, prose sections, FAQ, sources, links (gitignored) |
 | `data/llm/` | Per-entry LLM relation cache (gitignored) |
+| `data/embed_state.json` | Active Qdrant collection signature (gitignored) |
 | Neo4j | `Entry`, `Fact`, `Category`, `Author`, `Source`, `Entity` nodes and typed edges |
-| Qdrant | Chunk embeddings for semantic search (fastembed model set by `EMBED_MODEL`) |
+| Qdrant | One collection per embed signature: `<QDRANT_COLLECTION>-<hash of model, chunking, corpus subset>` - cached subsets coexist; `embed-list`/`embed-use` switch between them |
 
 ## Prerequisites
 

@@ -52,8 +52,12 @@ def stats() -> dict:
     finally:
         driver.close()
 
+    from .vector import current_collection
+
     client = QdrantClient(url=config.QDRANT_URL)
     progress.log("stats: counting Qdrant points")
-    result["qdrant_points"] = client.count(config.QDRANT_COLLECTION).count
+    collection = current_collection()
+    result["qdrant_collection"] = collection
+    result["qdrant_points"] = client.count(collection).count
     result["qdrant_store_bytes"] = _dir_size(config.ROOT / "volumes" / "qdrant_data")
     return result
