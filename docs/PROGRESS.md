@@ -617,3 +617,21 @@ Ekstraktor 7B (bartowski Qwen2.5-7B Q4_K_M di Colab) berulang di temperature 0: 
 
 **File yang diubah:**
 - `scripts/retrieval.py`, `scripts/config.py`, `tests/test_retrieval.py`
+
+## 2026-12-04 - 10:33 - Cache koleksi Qdrant per signature embed
+
+**Commit:** 9194d9b
+
+**Deskripsi:**
+`embed` kini menghitung signature sha8 dari (model embed, chunk target/overlap, limit subset, hash konten korpus) dan membangun koleksi `<QDRANT_COLLECTION>-<signature>`. Koleksi existing yang tidak kosong adalah cache hit: model tidak dimuat, upsert dilewati; `data/embed_state.json` mencatat koleksi aktif dan semua pembaca Qdrant (search, chunks_for_entries, stats) mengikutinya. `embed-list` dan `embed-use` (baru) menampilkan dan menukar state dalam hitungan detik. `bench growth` memakai `embed(limit=n)` tanpa recreate sehingga tiap subset menyimpan koleksinya sendiri.
+
+**Catatan:**
+- `QDRANT_COLLECTION` berubah makna menjadi prefix; didokumentasikan di README dan .env.example.
+- Graph tidak di-cache: Neo4j Community satu database; load graph hanya detik.
+- Koleksi lama versi sebelum cache (tanpa suffix signature) tidak otomatis terpakai - jalankan `embed` sekali untuk membangun koleksi bersignature dan mengaktifkannya.
+
+**Hasil:**
+- Unit test: 105 lulus, 3 integration skip (6 test baru: signature stabil/sensitif, cache hit tanpa load model, rebuild saat koleksi hilang, embed-use, embed-list).
+
+**File yang diubah:**
+- `scripts/vector.py`, `scripts/stats.py`, `scripts/bench.py`, `scripts/cli.py`, `tests/test_vector.py`, `.env.example`, `README.md`
