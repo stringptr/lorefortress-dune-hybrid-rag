@@ -566,3 +566,20 @@ Menutup dua eksperimen yang masih belum punya command. E7: `hybridrag ragas` mem
 
 **File yang diubah:**
 - `scripts/config.py`, `scripts/generate.py`, `scripts/evaluate.py`, `tests/test_evaluate.py`, `.env.example`, `README.md`
+
+## 2026-12-04 - 01:32 - Notebook Colab untuk enrich dengan model besar
+
+**Commit:** 1ed9efe
+
+**Deskripsi:**
+`notebooks/enrich_colab.ipynb` menjalankan `hybridrag enrich` di Google Colab L4 dengan Qwen non-thinking berukuran besar (default qwen2.5:14b-instruct, context 16384) supaya ekstraksi 433 halaman selesai 1-2 jam alih-alih 6+ jam lokal. Alurnya murni CLI repo: clone + uv sync, ollama serve background, sanity 3 halaman, full run background dengan monitor log, lalu zip data/llm untuk diunduh.
+
+**Catatan:**
+- Cache data/llm dikunci per entry_id tanpa info model, jadi notebook melarang mengupload cache lokal 1.5b - halaman lama akan di-skip; cache lama diarsipkan lokal sebagai data/llm_1p5b (baseline per-model untuk E6).
+- Nama env mengikuti split terbaru: ENRICH_MODEL terpisah dari GENERATE_MODEL/LLM_MODEL.
+
+**Hasil:**
+- Notebook valid nbformat 4, 22 cell; tidak mengubah kode pipeline.
+
+**File yang diubah:**
+- `notebooks/enrich_colab.ipynb` (baru)
