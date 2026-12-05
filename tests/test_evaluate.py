@@ -27,9 +27,21 @@ def test_exact_match_and_token_f1():
 def test_retrieval_scores_rank_and_overlap():
     scores = evaluate.retrieval_scores(["a", "b", "c"], ["b", "c"], ks=(1, 3))
     assert scores["mrr"] == 0.5
+    assert scores["hit@1"] == 0.0
+    assert scores["hit@3"] == 1.0
+    assert scores["mrr@1"] == 0.0
+    assert scores["mrr@3"] == 0.5
     assert scores["recall@1"] == 0.0
     assert scores["recall@3"] == 1.0
     assert scores["precision@3"] == round(2 / 3, 4)
+
+
+def test_retrieval_scores_gold_beyond_k_gives_zero_mrr_at_k():
+    scores = evaluate.retrieval_scores(["a", "b", "x"], ["x"], ks=(1, 2, 3))
+    assert scores["mrr"] == round(1 / 3, 4)
+    assert scores["mrr@1"] == 0.0 and scores["mrr@2"] == 0.0
+    assert scores["mrr@3"] == round(1 / 3, 4)
+    assert scores["hit@2"] == 0.0 and scores["hit@3"] == 1.0
 
 
 def test_retrieval_scores_without_gold():
@@ -40,12 +52,14 @@ def test_retrieval_scores_without_gold():
 
 def test_summarize_and_by_hops():
     rows = [
-        {"hops": "1", "recall@3": 1.0, "precision@3": 0.5, "mrr": 1.0},
-        {"hops": "2", "recall@3": 0.0, "precision@3": 0.0, "mrr": 0.0},
+        {"hops": "1", "recall@3": 1.0, "precision@3": 0.5, "mrr": 1.0, "mrr@3": 1.0, "hit@3": 1.0},
+        {"hops": "2", "recall@3": 0.0, "precision@3": 0.0, "mrr": 0.0, "mrr@3": 0.0, "hit@3": 0.0},
     ]
     summary = evaluate.summarize(rows, ks=(3,))
     assert summary["queries"] == 2
     assert summary["recall@3"] == 0.5
+    assert summary["mrr@3"] == 0.5
+    assert summary["hit@3"] == 0.5
     grouped = evaluate.by_hops(rows, ks=(3,))
     assert grouped["1"]["mrr"] == 1.0 and grouped["2"]["mrr"] == 0.0
 
@@ -126,13 +140,15 @@ def test_evaluate_requires_gold_file(tmp_path, monkeypatch):
 def test_compare_results_reads_summaries(tmp_path, monkeypatch):
     monkeypatch.setattr(evaluate.config, "RESULTS", tmp_path)
     (tmp_path / "bm25.summary.json").write_text(
-        '{"method": "bm25", "queries": 2, "recall@3": 0.5, "mrr": 0.75}', encoding="utf-8"
+        '{"method": "bm25", "queries": 2, "recall@3": 0.5, "mrr@3": 0.75, "hit@10": 1.0}',
+        encoding="utf-8",
     )
     (tmp_path / "bench_traverse.json").write_text("{}", encoding="utf-8")
     rows = evaluate.compare_results()
     assert len(rows) == 1
     assert rows[0]["file"] == "bm25.summary.json"
-    assert rows[0]["mrr"] == 0.75
+    assert rows[0]["mrr@3"] == 0.75
+    assert rows[0]["hit@10"] == 1.0
 
 
 def test_ragas_load_rows_and_build_samples(tmp_path):

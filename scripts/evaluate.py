@@ -94,8 +94,11 @@ def retrieval_scores(retrieved: list[str], gold: list[str], ks: tuple[int, ...] 
     for k in ks:
         top = retrieved[:k]
         hits = len(set(top) & gold_set)
+        scores[f"hit@{k}"] = 1.0 if hits else 0.0
         scores[f"recall@{k}"] = round(hits / len(gold_set), 4) if gold_set else 0.0
         scores[f"precision@{k}"] = round(hits / len(top), 4) if top else 0.0
+        first = next((rank for rank, entry_id in enumerate(top, 1) if entry_id in gold_set), None)
+        scores[f"mrr@{k}"] = round(1 / first, 4) if first else 0.0
     return scores
 
 
@@ -115,8 +118,10 @@ def _mean(rows: list[dict], key: str) -> float:
 def summarize(rows: list[dict], ks: tuple[int, ...] = DEFAULT_KS) -> dict:
     summary: dict = {"queries": len(rows)}
     for k in ks:
+        summary[f"hit@{k}"] = _mean(rows, f"hit@{k}")
         summary[f"recall@{k}"] = _mean(rows, f"recall@{k}")
         summary[f"precision@{k}"] = _mean(rows, f"precision@{k}")
+        summary[f"mrr@{k}"] = _mean(rows, f"mrr@{k}")
     summary["mrr"] = _mean(rows, "mrr")
     if any("em" in row for row in rows):
         summary["em"] = _mean(rows, "em")
@@ -156,10 +161,16 @@ def compare_results() -> list[dict]:
                 "file": path.name,
                 "method": data.get("method", "?"),
                 "queries": data.get("queries", 0),
+                "hit@3": data.get("hit@3"),
+                "hit@5": data.get("hit@5"),
+                "hit@10": data.get("hit@10"),
                 "recall@3": data.get("recall@3"),
                 "recall@5": data.get("recall@5"),
                 "recall@10": data.get("recall@10"),
-                "mrr": data.get("mrr"),
+                "precision@5": data.get("precision@5"),
+                "mrr@3": data.get("mrr@3"),
+                "mrr@5": data.get("mrr@5"),
+                "mrr@10": data.get("mrr@10"),
                 "em": data.get("em"),
                 "f1": data.get("f1"),
                 "judge": data.get("judge_accuracy"),

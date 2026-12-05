@@ -201,7 +201,7 @@ Semua retriever mengembalikan peringkat **entry**, sehingga qrels entry-level di
 
 | # | Eksperimen | Variabel | Metrik | Prosedur singkat |
 |---|---|---|---|---|
-| E1 | Vector vs Graph vs Hybrid (+ BM25 baseline) | metode retrieval, K ∈ {3,5,10} | Recall@K, MRR untuk `fact`/`path`; set Recall/Precision/exact-set untuk `list`/`aggregation` | Jalankan query pada 4 metode, bandingkan pada qrels entry-level yang sudah diaudit pooling |
+| E1 | Vector vs Graph vs Hybrid (+ BM25 baseline) | metode retrieval, K ∈ {3,5,10} | Recall@K, MRR@K, Hit@K, Precision@K untuk `fact`/`path`; set Recall/Precision/exact-set untuk `list`/`aggregation` | Jalankan query pada 4 metode, bandingkan pada qrels entry-level yang sudah diaudit pooling |
 | E2 | Single vs Multi-hop | jumlah hop (1, 2, 3+) | Answer accuracy (EM/F1 + LLM-judge) | Pecah hasil E1 per kategori hop |
 | E3 | Graph traversal | kedalaman 1/2/3, branching | Query latency (p50, p95) | Ukur waktu Cypher saja, 5–10 pengulangan, cache dingin & hangat |
 | E4 | Integrasi Graph+Vector | pipeline Vector, Graph, Hybrid | End-to-end retrieval latency (breakdown per tahap) | Instrumentasi waktu embedding, search, traversal, fusi |
