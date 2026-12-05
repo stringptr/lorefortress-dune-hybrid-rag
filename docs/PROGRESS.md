@@ -635,3 +635,20 @@ Ekstraktor 7B (bartowski Qwen2.5-7B Q4_K_M di Colab) berulang di temperature 0: 
 
 **File yang diubah:**
 - `scripts/vector.py`, `scripts/stats.py`, `scripts/bench.py`, `scripts/cli.py`, `tests/test_vector.py`, `.env.example`, `README.md`
+
+## 2026-12-05 - 04:15 - Metrik ter-cap: mrr@K dan hit@K di 3/5/10
+
+**Commit:** 32c25d8
+
+**Deskripsi:**
+`retrieval_scores` kini menghasilkan `mrr@K` (1/rank bila gold pertama ada di top-k, selain itu 0) dan `hit@K` (1.0 bila minimal satu gold entry masuk top-k) untuk K=3/5/10, melengkapi recall@K dan precision@K yang sudah ada. `summarize`/`by_hops` merata-ratakan keempat keluarga metrik, dan `compare` menampilkan kolom baru. MRR uncapped dipertahankan demi kompatibilitas summary lama (dengan top_k=10, mrr == mrr@10).
+
+**Catatan:**
+- Summary lama tanpa kunci baru tampil kosong di compare; regenerate evaluasi retrieval-only (tanpa LLM, cepat) untuk tabel E1 lengkap.
+- Run --generate --judge tidak wajib diulang karena metrik ini hanya menyentuh retrieval.
+
+**Hasil:**
+- Unit test: 106 lulus, 3 integration skip (2 test baru).
+
+**File yang diubah:**
+- `scripts/evaluate.py`, `tests/test_evaluate.py`, `docs/PROJECT_OVERVIEW.md`
