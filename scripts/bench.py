@@ -141,6 +141,15 @@ def growth(subsets: tuple[int, ...] = (25, 50, 100), mode: str = "structured") -
         queries = evaluate.read_queries(limit=5)
     except SystemExit:
         pass
+    # One fixed query set for every subset: filtering per subset would change the
+    # query composition alongside the data size, confounding the growth curve.
+    smallest = all_entries[:max(1, round(len(all_entries) * sorted(subsets)[0] / 100))]
+    latency_queries = _queries_with_seeds(smallest, queries)
+    if not latency_queries:
+        try:
+            latency_queries = _queries_with_seeds(all_entries, evaluate.read_queries())
+        except SystemExit:
+            latency_queries = []
     snapshots = []
     for percent in sorted(subsets):
         limit = max(1, round(len(all_entries) * percent / 100))
@@ -171,8 +180,7 @@ def growth(subsets: tuple[int, ...] = (25, 50, 100), mode: str = "structured") -
                     "mode": loaded.get("mode"),
                 },
                 "embed": embedded.get("points_in_collection"),
-                "latency": _growth_latency(subset, _queries_with_seeds(subset, queries),
-                                           retrieval.BM25(subset)),
+                "latency": _growth_latency(subset, latency_queries, retrieval.BM25(subset)),
             }
         )
     return {"subsets": snapshots, "final_state_percent": sorted(subsets)[-1]}

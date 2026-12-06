@@ -83,3 +83,13 @@ def test_growth_latency_reports_p50_and_skips_errors(monkeypatch):
 
 def test_growth_latency_without_queries_is_a_note():
     assert bench._growth_latency([], [], bm25=None)["note"]
+
+
+def test_queries_with_seeds_keeps_only_seedable_queries():
+    # Growth latency must use queries whose seeds exist in the subset, else graph
+    # answers without touching Neo4j and the curve measures nothing.
+    entries = [{"entry_id": "arrakis", "title": "Arrakis"}]
+    queries = [{"question": "Who rules Arrakis?"}, {"question": "Who betrayed Kaitain?"}]
+    matched = bench._queries_with_seeds(entries, queries)
+    assert [q["question"] for q in matched] == ["Who rules Arrakis?"]
+    assert bench._queries_with_seeds([], queries) == []
