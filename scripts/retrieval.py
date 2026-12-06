@@ -16,10 +16,37 @@ from .vector import search as vector_search
 RRF_K = 60
 TOKEN_RE = re.compile(r"[a-z0-9']+")
 METHODS = ("vector", "graph", "bm25", "hybrid")
-# Traversal must stay inside Entry/Entity nodes: Fact/Category/Author/Source hubs otherwise
+
+_DRIVER = None
+
+
+def _get_driver():
+    # Driver construction is lazy but each fresh instance pays a Bolt handshake on
+    # its first query; one process-lifetime driver keeps E4/E5 latency Cypher-only.
+    global _DRIVER
+    if _DRIVER is None:
+        _DRIVER = GraphDatabase.driver(config.NEO4J_URI, auth=(config.NEO4J_USER, config.NEO4J_PASSWORD))
+    return _DRIVER
+
+
+def reset_driver() -> None:
+    global _DRIVER
+    if _DRIVER is not None:
+        try:
+            _DRIVER.close()
+        except Exception:  # noqa: BLE001 - shutdown is best-effort
+            pass
+    _DRIVER = None
+# Traversal must stay inside Entry nodes: Fact/Category/Author/Source hubs otherwise
 # connect unrelated entries (a Category link alone reaches every same-category page).
-# Entity is allowed so LLM edges to unresolved entities stay reachable (name property).
-PATH_NODE_FILTER = "all(n IN nodes(p) WHERE n:Entry OR n:Entity)"
+ENTRY_ONLY_PATH_FILTER = "all(n IN nodes(p) WHERE n:Entry)"
+# graph_triples additionally allows Entity as the final node so LLM edges to unresolved
+# entities surface in the context (coalesced name), but interior nodes stay Entry:
+# an unresolved hub (entity:human, 61 HAS_SPECIES) would otherwise bridge entries.
+ENTITY_ENDPOINT_PATH_FILTER = (
+    "all(n IN nodes(p) WHERE n:Entry OR n:Entity) "
+    "AND all(n IN nodes(p)[0..-2] WHERE n:Entry)"
+)
 
 
 def tokenize(text: str) -> list[str]:
@@ -138,7 +165,8 @@ def graph_entries(
     """Entity-linked k-hop traversal; returns (seeds, ranked entry ids).
 
     Pass `driver` to reuse one connection across calls (bench traverse measures
-    Cypher latency, not per-call connection setup).
+    Cypher latency, not per-call connection setup); by default the shared
+    process-lifetime driver is used.
     """
     if index is None:
         index = relations.build_index(load_entries())
@@ -146,27 +174,21 @@ def graph_entries(
     if not seeds:
         return [], []
     depth = max(1, min(int(depth), 3))
-    # Paths must stay inside Entry nodes: Fact/Category/Author/Source hubs otherwise
-    # connect unrelated entries (a Category link alone reaches every same-category page).
+    # Interior nodes must be Entry: unresolved Entity hubs would connect unrelated entries.
     cypher = f"""
         MATCH (s:Entry) WHERE s.entry_id IN $seeds
         OPTIONAL MATCH p=(s)-[*1..{depth}]-(t:Entry)
-        WHERE {PATH_NODE_FILTER}
+        WHERE {ENTRY_ONLY_PATH_FILTER}
         WITH s, t, length(p) AS hops
         WITH coalesce(t, s) AS node, min(coalesce(hops, 0)) AS distance
         RETURN node.entry_id AS entry_id, distance
         ORDER BY distance, entry_id
         LIMIT $limit
     """
-    close = driver is None
     if driver is None:
-        driver = GraphDatabase.driver(config.NEO4J_URI, auth=(config.NEO4J_USER, config.NEO4J_PASSWORD))
-    try:
-        with driver.session() as session:
-            rows = [dict(record) for record in session.run(cypher, seeds=seeds, limit=top_k)]
-    finally:
-        if close:
-            driver.close()
+        driver = _get_driver()
+    with driver.session() as session:
+        rows = [dict(record) for record in session.run(cypher, seeds=seeds, limit=top_k)]
     return seeds, _rank_graph_results(seeds, rows, top_k)
 
 
@@ -178,7 +200,7 @@ def graph_triples(entry_ids: list[str], depth: int = 2, limit: int = 60) -> list
     cypher = f"""
         MATCH p=(s:Entry)-[*1..{depth}]-(t:Entry)
         WHERE s.entry_id IN $seeds
-          AND {PATH_NODE_FILTER}
+          AND {ENTITY_ENDPOINT_PATH_FILTER}
         UNWIND [i IN range(0, size(relationships(p)) - 1) |
             {{subject: coalesce(nodes(p)[i].title, nodes(p)[i].name),
               relation: type(relationships(p)[i]),
@@ -189,12 +211,9 @@ def graph_triples(entry_ids: list[str], depth: int = 2, limit: int = 60) -> list
                triple.key AS key, triple.target AS target
         LIMIT $limit
     """
-    driver = GraphDatabase.driver(config.NEO4J_URI, auth=(config.NEO4J_USER, config.NEO4J_PASSWORD))
-    try:
-        with driver.session() as session:
-            return [dict(row) for row in session.run(cypher, seeds=entry_ids, limit=limit)]
-    finally:
-        driver.close()
+    driver = _get_driver()
+    with driver.session() as session:
+        return [dict(row) for row in session.run(cypher, seeds=entry_ids, limit=limit)]
 
 
 def retrieve(

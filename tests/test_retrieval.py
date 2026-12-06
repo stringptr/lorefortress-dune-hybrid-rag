@@ -1,5 +1,15 @@
 from scripts import retrieval
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _fresh_driver():
+    # the driver singleton is process-lifetime; tests must not leak fakes between cases
+    retrieval.reset_driver()
+    yield
+    retrieval.reset_driver()
+
 
 def test_rrf_prefers_items_ranked_by_both():
     assert retrieval.rrf([["a", "b"], ["b", "c"]])[:2] == ["b", "a"]
@@ -51,10 +61,14 @@ def test_graph_triples_skip_empty_seeds():
     assert retrieval.graph_triples([]) == []
 
 
-def test_entry_only_path_filter_is_applied_to_both_graph_queries():
-    # The graph retriever and graph_triples must both restrict paths to Entry/Entity
-    # nodes, otherwise Category/Fact hubs connect unrelated entries (recall@3=0.09 bug).
-    assert "all(n IN nodes(p) WHERE n:Entry OR n:Entity)" in retrieval.PATH_NODE_FILTER
+def test_path_filters_split_interior_entry_from_entity_endpoint():
+    # graph_entries keeps every node Entry: an unresolved Entity hub (entity:human,
+    # 61 HAS_SPECIES after reload) would bridge unrelated entries (recall@3=0.09 bug).
+    assert retrieval.ENTRY_ONLY_PATH_FILTER == "all(n IN nodes(p) WHERE n:Entry)"
+    # graph_triples may end on an Entity (coalesced name in the context) but its
+    # interior must stay Entry.
+    assert "n:Entry OR n:Entity" in retrieval.ENTITY_ENDPOINT_PATH_FILTER
+    assert "all(n IN nodes(p)[0..-2] WHERE n:Entry)" in retrieval.ENTITY_ENDPOINT_PATH_FILTER
 
 
 def test_graph_triples_cypher_carries_the_filter(monkeypatch):
@@ -91,6 +105,7 @@ def test_graph_triples_cypher_carries_the_filter(monkeypatch):
     triples = retrieval.graph_triples(["arrakis"], depth=2)
     assert captured["kwargs"]["seeds"] == ["arrakis"]
     assert "all(n IN nodes(p) WHERE n:Entry OR n:Entity)" in captured["cypher"]
+    assert "all(n IN nodes(p)[0..-2] WHERE n:Entry)" in captured["cypher"]
     assert triples[0]["subject"] == "A"
 
 
@@ -138,7 +153,8 @@ def test_graph_entries_filters_and_ranks(monkeypatch):
 
     assert seeds == ["arrakis"]
     assert ranked[0] == "arrakis" and "caladan" in ranked
-    assert "all(n IN nodes(p) WHERE n:Entry OR n:Entity)" in captured["cypher"]
+    assert "all(n IN nodes(p) WHERE n:Entry)" in captured["cypher"]
+    assert "n:Entity" not in captured["cypher"]
     assert captured["kwargs"]["seeds"] == ["arrakis"]
 
 
