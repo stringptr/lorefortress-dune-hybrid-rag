@@ -49,3 +49,98 @@ def test_retrieve_bm25_returns_titled_results():
 
 def test_graph_triples_skip_empty_seeds():
     assert retrieval.graph_triples([]) == []
+
+
+def test_entry_only_path_filter_is_applied_to_both_graph_queries():
+    # The graph retriever and graph_triples must both restrict paths to Entry nodes,
+    # otherwise Category/Fact hubs connect unrelated entries (the recall@3=0.09 bug).
+    assert "all(n IN nodes(p) WHERE n:Entry)" in retrieval.ENTRY_ONLY_PATH_FILTER
+
+
+def test_graph_entries_filters_and_ranks(monkeypatch):
+    captured = {}
+
+    class FakeResult:
+        def __iter__(self):
+            return iter([
+                {"entry_id": "caladan", "distance": 2},
+                {"entry_id": "arrakis", "distance": 1},
+            ])
+
+    class FakeSession:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def run(self, cypher, **kwargs):
+            captured["cypher"] = cypher
+            captured["kwargs"] = kwargs
+            return FakeResult()
+
+    class FakeDriver:
+        @classmethod
+        def driver(cls, uri, auth=None):
+            return cls()
+
+        def __init__(self):
+            pass
+
+        def session(self):
+            return FakeSession()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(retrieval, "GraphDatabase", FakeDriver)
+    monkeypatch.setattr(retrieval, "load_entries", lambda: [])
+    seeds, ranked = retrieval.graph_entries(
+        "Who rules Arrakis?", top_k=5, depth=2, index={"arrakis": "arrakis"}
+    )
+
+    assert seeds == ["arrakis"]
+    assert ranked[0] == "arrakis" and "caladan" in ranked
+    assert "all(n IN nodes(p) WHERE n:Entry)" in captured["cypher"]
+    assert captured["kwargs"]["seeds"] == ["arrakis"]
+
+
+def test_graph_entries_skips_corpus_load_when_index_given(monkeypatch):
+    captured = {}
+
+    class FakeResult:
+        def __iter__(self):
+            return iter([{"entry_id": "arrakis", "distance": 1}])
+
+    class FakeSession:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def run(self, cypher, **kwargs):
+            captured["cypher"] = cypher
+            return FakeResult()
+
+    class FakeDriver:
+        @classmethod
+        def driver(cls, uri, auth=None):
+            return cls()
+
+        def __init__(self):
+            pass
+
+        def session(self):
+            return FakeSession()
+
+        def close(self):
+            pass
+
+    def boom(*args, **kwargs):
+        raise AssertionError("load_entries must not run when an index is provided")
+
+    monkeypatch.setattr(retrieval, "GraphDatabase", FakeDriver)
+    monkeypatch.setattr(retrieval, "load_entries", boom)
+    retrieval.graph_entries("Arrakis", top_k=5, depth=2, index={"arrakis": "arrakis"})
+    assert captured["cypher"]

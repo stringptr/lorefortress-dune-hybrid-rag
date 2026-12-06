@@ -16,6 +16,9 @@ from .vector import search as vector_search
 RRF_K = 60
 TOKEN_RE = re.compile(r"[a-z0-9']+")
 METHODS = ("vector", "graph", "bm25", "hybrid")
+# Traversal must stay inside Entry nodes: Fact/Category/Author/Source hubs otherwise
+# connect unrelated entries (a Category link alone reaches every same-category page).
+ENTRY_ONLY_PATH_FILTER = "all(n IN nodes(p) WHERE n:Entry)"
 
 
 def tokenize(text: str) -> list[str]:
@@ -113,6 +116,17 @@ def vector_entries(text: str, top_k: int = 10, rerank: bool | None = None) -> li
     return found[:top_k]
 
 
+def _rank_graph_results(seeds: list[str], rows: list[dict], top_k: int) -> list[str]:
+    """Seeds are distance-0 hits; neighbours follow by distance then entry id."""
+    distances: dict[str, int] = {seed: 0 for seed in seeds}
+    for row in rows:
+        entry_id, distance = row["entry_id"], row["distance"]
+        if entry_id not in distances or distance < distances[entry_id]:
+            distances[entry_id] = distance
+    ordered = sorted(distances.items(), key=lambda kv: (kv[1], kv[0]))
+    return [entry_id for entry_id, _ in ordered[:top_k]]
+
+
 def graph_entries(
     text: str,
     top_k: int = 10,
@@ -120,15 +134,18 @@ def graph_entries(
     index: dict[str, str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Entity-linked k-hop traversal; returns (seeds, ranked entry ids)."""
-    entries = load_entries()
-    index = index or relations.build_index(entries)
+    if index is None:
+        index = relations.build_index(load_entries())
     seeds = link_query(text, index)
     if not seeds:
         return [], []
     depth = max(1, min(int(depth), 3))
+    # Paths must stay inside Entry nodes: Fact/Category/Author/Source hubs otherwise
+    # connect unrelated entries (a Category link alone reaches every same-category page).
     cypher = f"""
         MATCH (s:Entry) WHERE s.entry_id IN $seeds
         OPTIONAL MATCH p=(s)-[*1..{depth}]-(t:Entry)
+        WHERE {ENTRY_ONLY_PATH_FILTER}
         WITH s, t, length(p) AS hops
         WITH coalesce(t, s) AS node, min(coalesce(hops, 0)) AS distance
         RETURN node.entry_id AS entry_id, distance
@@ -138,10 +155,10 @@ def graph_entries(
     driver = GraphDatabase.driver(config.NEO4J_URI, auth=(config.NEO4J_USER, config.NEO4J_PASSWORD))
     try:
         with driver.session() as session:
-            rows = session.run(cypher, seeds=seeds, limit=top_k)
-            return seeds, [row["entry_id"] for row in rows]
+            rows = [dict(record) for record in session.run(cypher, seeds=seeds, limit=top_k)]
     finally:
         driver.close()
+    return seeds, _rank_graph_results(seeds, rows, top_k)
 
 
 def graph_triples(entry_ids: list[str], depth: int = 2, limit: int = 60) -> list[dict]:
@@ -152,6 +169,7 @@ def graph_triples(entry_ids: list[str], depth: int = 2, limit: int = 60) -> list
     cypher = f"""
         MATCH p=(s:Entry)-[*1..{depth}]-(t:Entry)
         WHERE s.entry_id IN $seeds
+          AND {ENTRY_ONLY_PATH_FILTER}
         UNWIND [i IN range(0, size(relationships(p)) - 1) |
             {{subject: coalesce(nodes(p)[i].title, nodes(p)[i].name),
               relation: type(relationships(p)[i]),
