@@ -670,3 +670,21 @@ Audit kode terhadap rubrik dosen menemukan 4 blocker yang semuanya terverifikasi
 **File yang diubah:**
 - `scripts/retrieval.py`, `scripts/ragas_eval.py`, `scripts/bench.py`, `scripts/stats.py`, `scripts/gold.py`, `scripts/evaluate.py`, `scripts/generate.py`
 - `tests/test_retrieval.py`, `tests/test_evaluate.py`, `tests/test_gold.py`, `tests/test_generate.py`, `tests/test_bench.py`
+
+## 2026-12-06 - Audit kritik-2: cache model, latensi yang jujur, higiene evaluasi
+
+**Commit:** 608a7fe, 741f3be
+
+**Deskripsi:**
+Audit kritik kedua (13 klaim) terverifikasi benar kecuali nuansa kecil di gold_contained. Perbaikan Tahap A+B: (1) TextEmbedding/reranker jadi lazy singleton modul-level - load model 0,5-0,7 dtk tidak lagi mendominasi latensi per query, sehingga perbandingan E1/E4/E5 antar metode adil; reset_models() untuk test. (2) Integration test menghitung koleksi aktif, bukan prefix. (3) bench growth memfilter gold query yang seed-nya ada di subset (_queries_with_seeds) - tanpa itu p50 25% bisa ~0 karena graph tak menyentuh Neo4j. (4) bench traverse reuse satu driver; graph_entries menerima param driver opsional. (5) compare_results melewati summary non-retrieval (extraction.summary.json sebelumnya muncul baris palsu). (6) ragas default output per input (ragas_<stem>_summary.json) + ChatOpenAI mengirim think:false (judge = model thinking). (7) enrich menandai cache model lain sebagai stale dan re-extract otomatis. (8) PATH_NODE_FILTER melonggarkan ke Entry OR Entity agar edge LLM ke unresolved entity tetap reachable di graph_triples. (9) Test baru: capture Cypher graph_triples, _growth_latency p50/errors/note, substring order-sensitivity, generate triples di contexts.
+
+**Catatan:**
+- Singleton model berumur proses: ganti EMBED_MODEL perlu restart; reset_models() tersedia untuk test.
+- Keputusan tertunda: depth-3 traversal diukur dulu di mesin anggota sebelum diputuskan pembatasan edge; seed-pinning MRR ditulis sebagai limitation retriever graph.
+
+**Hasil:**
+- Unit test: 115 lulus, 3 integration skip.
+
+**File yang diubah:**
+- `scripts/vector.py`, `scripts/bench.py`, `scripts/retrieval.py`, `scripts/evaluate.py`, `scripts/ragas_eval.py`, `scripts/llm.py`, `scripts/cli.py`
+- `tests/test_vector.py`, `tests/test_bench.py`, `tests/test_retrieval.py`, `tests/test_evaluate.py`, `tests/test_integration.py`
