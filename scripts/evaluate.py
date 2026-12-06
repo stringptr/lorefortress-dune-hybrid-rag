@@ -253,9 +253,16 @@ def evaluate(
     judge: bool = False,
     output: str | None = None,
     with_triples: bool = False,
+    mode: str = "rag",
 ) -> dict:
     if method not in retrieval.METHODS:
         raise SystemExit(f"--method must be one of {', '.join(retrieval.METHODS)}")
+    if mode not in generate.MODES:
+        raise SystemExit(f"--mode must be one of {', '.join(generate.MODES)}")
+    if mode == "closed-book" and not generate_answers:
+        # E9 is answer-quality-only; there is nothing to score without answers
+        progress.log("evaluate: closed-book mode implies answers (--generate)")
+        generate_answers = True
     queries = read_queries(limit, hop)
     if not queries:
         raise SystemExit("no gold queries matched; check gold/queries.csv or --hop")
@@ -263,28 +270,17 @@ def evaluate(
     entries = load_entries()
     bm25 = retrieval.BM25(entries)
     client = OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY) if (
-        generate_answers or judge
+        generate_answers or judge or mode == "closed-book"
     ) else None
     progress.log(
-        f"evaluate: {len(queries)} queries, method={method}, answers={generate_answers}, judge={judge}"
+        f"evaluate: {len(queries)} queries, method={method}, mode={mode}, "
+        f"answers={generate_answers}, judge={judge}"
     )
 
     records: list[dict] = []
     tracker = progress.bar(queries, len(queries), f"eval-{method}")
     for row in tracker:
         gold_ids = split_ids(row.get("gold_entry_ids", ""))
-        started = time.perf_counter()
-        retrieved = retrieval.retrieve(
-            row["question"],
-            method=method,
-            top_k=max(ks),
-            depth=depth,
-            rerank=rerank,
-            entries=entries,
-            bm25=bm25,
-        )
-        latency = time.perf_counter() - started
-        entry_ids = [item["entry_id"] for item in retrieved["results"]]
         record = {
             "qid": row["qid"],
             "question": row["question"],
@@ -292,16 +288,33 @@ def evaluate(
             "type": row.get("type", ""),
             "gold_answer": row.get("gold_answer", ""),
             "gold_entry_ids": row.get("gold_entry_ids", ""),
-            "retrieved": entry_ids,
-            "latency_s": round(latency, 4),
-            "timings": retrieved.get("timings", {}),
-            **retrieval_scores(entry_ids, gold_ids, ks),
         }
-        if retrieved.get("error"):
-            record["error"] = retrieved["error"]
-        if generate_answers:
+        retrieved: dict = {}
+        if mode == "rag":
+            started = time.perf_counter()
+            retrieved = retrieval.retrieve(
+                row["question"],
+                method=method,
+                top_k=max(ks),
+                depth=depth,
+                rerank=rerank,
+                entries=entries,
+                bm25=bm25,
+            )
+            latency = time.perf_counter() - started
+            entry_ids = [item["entry_id"] for item in retrieved["results"]]
+            record.update({
+                "retrieved": entry_ids,
+                "latency_s": round(latency, 4),
+                "timings": retrieved.get("timings", {}),
+                **retrieval_scores(entry_ids, gold_ids, ks),
+            })
+            if retrieved.get("error"):
+                record["error"] = retrieved["error"]
+        if mode == "closed-book" or generate_answers:
             generated = generate.answer(
-                row["question"], method=method, retrieved=retrieved, client=client,
+                row["question"], method=method, mode=mode,
+                retrieved=retrieved or None, client=client,
                 with_triples=with_triples,
             )
             record["answer"] = generated.get("answer", "")
@@ -322,18 +335,20 @@ def evaluate(
                 record["judge_correct"] = 1.0 if verdict["correct"] else 0.0
                 record["judge_reason"] = verdict["reason"]
         records.append(record)
-        tracker.set_postfix(mrr=record["mrr"])
+        tracker.set_postfix(mrr=record.get("mrr"))
 
     summary = {
         "method": method,
         "generator": config.GENERATE_MODEL,
+        "mode": mode,
         "generate": generate_answers,
         "judge": judge,
         "with_triples": with_triples,
         **summarize(records, ks),
         "by_hops": by_hops(records, ks),
     }
-    path = write_results(output or f"{method}.jsonl", records)
+    default_name = f"{method}_closed_book.jsonl" if mode == "closed-book" else f"{method}.jsonl"
+    path = write_results(output or default_name, records)
     summary_path = path.with_suffix(".summary.json")
     summary_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     return {

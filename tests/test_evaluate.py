@@ -142,6 +142,36 @@ def test_evaluate_requires_gold_file(tmp_path, monkeypatch):
         evaluate.evaluate()
 
 
+def test_evaluate_closed_book_skips_retrieval_and_always_answers(tmp_path, monkeypatch):
+    monkeypatch.setattr(evaluate.config, "GOLD", tmp_path)
+    monkeypatch.setattr(evaluate.config, "RESULTS", tmp_path / "results")
+    (tmp_path / "queries.csv").write_text(
+        "qid,question,hops,type,gold_answer,gold_entry_ids,source\n"
+        "q1,Who rules Arrakis?,1,fact,Paul Atreides,paul-atreides,agreed\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(evaluate, "load_entries", lambda: [])
+
+    def boom(*args, **kwargs):
+        raise AssertionError("closed-book must not retrieve")
+
+    monkeypatch.setattr(evaluate.retrieval, "retrieve", boom)
+    calls = []
+
+    def fake_answer(text, **kwargs):
+        calls.append(kwargs["mode"])
+        return {"answer": "Paul Atreides", "citations": [], "contexts": [], "timings": {"llm_s": 0.2}}
+
+    monkeypatch.setattr(evaluate.generate, "answer", fake_answer)
+    result = evaluate.evaluate(method="hybrid", mode="closed-book", output="cb.jsonl")
+
+    assert result["queries"] == 1 and calls == ["closed-book"]  # --generate implied
+    row = json.loads((tmp_path / "results" / "cb.jsonl").read_text(encoding="utf-8"))
+    assert row["em"] == 1.0 and "retrieved" not in row and row["context_texts"] == []
+    assert result["summary"]["mode"] == "closed-book"
+    assert result["summary"]["em"] == 1.0 and result["summary"]["mrr@3"] == 0.0
+
+
 def test_compare_results_reads_summaries(tmp_path, monkeypatch):
     monkeypatch.setattr(evaluate.config, "RESULTS", tmp_path)
     (tmp_path / "bm25.summary.json").write_text(

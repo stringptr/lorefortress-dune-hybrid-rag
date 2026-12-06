@@ -76,6 +76,8 @@ def main(argv: list[str] | None = None) -> None:
     evaluate_p.add_argument("--hop", type=int, choices=[1, 2, 3], default=None)
     evaluate_p.add_argument("--generate", action="store_true", help="also generate answers (EM/F1)")
     evaluate_p.add_argument("--judge", action="store_true", help="LLM-judge answers")
+    evaluate_p.add_argument("--mode", choices=generate.MODES, default="rag",
+                            help="closed-book answers without retrieval (E9); implies --generate")
     evaluate_p.add_argument("--depth", type=int, default=2)
     evaluate_p.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None)
     evaluate_p.add_argument("--graph-triples", action="store_true",
@@ -207,6 +209,7 @@ def main(argv: list[str] | None = None) -> None:
             judge=args.judge,
             output=args.output,
             with_triples=args.graph_triples,
+            mode=args.mode,
         ))
     elif args.command == "bench":
         _print(_run_bench(args))
