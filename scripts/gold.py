@@ -904,7 +904,9 @@ def score_extraction() -> dict:
     ent_tp = ent_pred = ent_gold = 0
     per_relation: dict[str, dict[str, int]] = {}
 
-    for entry_id, triples in sorted(gold_triples.items()):
+    # Entity-only pages matter for entity P/R even when they hold no gold relation.
+    for entry_id in sorted(set(gold_triples) | set(gold_entities)):
+        triples = gold_triples.get(entry_id, set())
         cache = config.LLM_CACHE / f"{entry_id}.json"
         pred_triples: set = set()
         if cache.exists():

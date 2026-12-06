@@ -295,6 +295,38 @@ def _extraction_sheet(rows):
     return "\n".join(",".join(str(v) for v in r) for r in rows) + "\n"
 
 
+def test_score_extraction_counts_entity_only_pages(tmp_path, monkeypatch):
+    monkeypatch.setattr(gold.config, "GOLD", tmp_path)
+    monkeypatch.setattr(gold.config, "LLM_CACHE", tmp_path / "llm")
+    monkeypatch.setattr(gold.config, "RESULTS", tmp_path / "results")
+    monkeypatch.setattr(gold, "load_entries", lambda limit=None: [
+        {"entry_id": "a", "title": "A", "facts": [], "prose_links": [],
+         "followed_from": [], "mentioned_in": []},
+    ])
+    (tmp_path / "extraction").mkdir()
+    (tmp_path / "extraction" / "gold.csv").write_text(
+        "entry_id,kind,subject,relation,object,evidence,notes\n"
+        "a,entity,Lankiveil,,,\n"
+        "a,entity,Caladan,,,\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "llm").mkdir()
+    (tmp_path / "llm" / "a.json").write_text(json.dumps({
+        "entry_id": "a", "model": "m1",
+        "relations": [
+            {"subject": "Lankiveil", "relation": "LOCATED_IN", "object": "a"},
+        ],
+    }), encoding="utf-8")
+
+    result = gold.score_extraction()
+    assert result["entries"] == 1
+    assert result["entities"]["gold"] == 2
+    assert result["entities"]["pred"] == 2
+    assert result["entities"]["tp"] == 1
+    assert result["entities"]["recall"] == 0.5
+    assert result["relations"]["gold"] == 0
+
+
 def test_score_extraction_precision_recall(tmp_path, monkeypatch):
     from scripts import config as cfg
 
