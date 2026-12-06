@@ -136,6 +136,16 @@ Query ─► entity linking
 
 Skema mengikuti bentuk data sumber: setiap halaman punya kartu fakta key/value yang tidak seragam, sehingga node generik `Entry` + `Fact` lebih tepat daripada delapan label bertipe.
 
+### Justifikasi Skema (kenapa `Entry` generik + edge bertipe)
+
+Kandidat alternatif adalah node bertipe (`Person`, `Location`, `Event`, ...). Data menolaknya:
+
+1. **Kartu fakta tidak seragam.** 433 halaman menghasilkan **481 key kartu berbeda, 343 di antaranya hanya dipakai 1 halaman**. Menipe-jadikan node dari key semacam ini menghasilkan 300+ label yang masing-masing nyaris kosong.
+2. **Mayoritas halaman tidak punya tipe yang bisa ditaruh.** **180/433 (42%) tanpa kartu sama sekali**; dari 253 yang berkartu, **184 di luar lima label bersih** apa pun (Father/Mother/House/Located/Ruled). Node bertipe memaksa asal-asalan: `Died 10175 AG` bukan Person, bukan Event.
+3. **Semantik hidup di edge, bukan di label.** `HAS_FATHER`, `RULED`, `LOCATED_IN` pada edge sudah menjawab "siapa/apa"; label node menambah informasi yang tidak dipakai retriever (traversal menyaring `Entry`-to-`Entry`, bukan per label). Precedent: DBpedia dan Wikidata menipe `Thing`/item generik dan menaruh semantik di properti-relationship; Microsoft GraphRAG juga memakai node generik + edge berdeskripsi.
+4. **E6 jadi variabel terkontrol.** Skor ekstraksi (P/R triple) dihitung langsung atas `(subject, relation, object)` LLM tanpa lapisan pemetaan "nama→label" yang bisa salah sendiri; satu-satunya variabel E6 tetap kualitas ekstraksi.
+5. **Trade-off diakui.** Skema generik kehilangan query "semua Person" (bisa dijawab via `IN_CATEGORY`), dan membutuhkan disiplin filter traversal — node hub struktural (`Fact`, `Category`, `Author`, `Source`) **harus** dikeluarkan dari jalur traversal, karena satu `IN_CATEGORY` menghubungkan seluruh halaman sekategori (filter `Entry`-only di retriever graph, `Entity` hanya sebagai endpoint `graph_triples`).
+
 ### Skema Node
 
 | Label | Isi | Properti kunci |
@@ -215,15 +225,15 @@ Semua retriever mengembalikan peringkat **entry**, sehingga qrels entry-level di
 
 | Eksperimen | Status | Bukti / modul |
 |---|---|---|
-| E1 Vector vs Graph vs Hybrid (+ BM25) | siap dijalankan | `retrieve --method vector\|graph\|bm25\|hybrid`; `evaluate` menghitung Recall@K/MRR/precision@K dari `gold/queries.csv` per hop; audit pooling belum ada |
-| E2 Single vs Multi-hop | siap dijalankan | `generate` (RAG) + `evaluate --generate --judge`; ringkasan dipecah per `hops` |
-| E3 Graph traversal | siap dijalankan | `bench traverse --depth 1 2 3 --repeats N` (cold vs warm, p50/p95) |
-| E4 End-to-end latency | siap dijalankan | `retrieve` mengembalikan `timings` per tahap; `bench stages` menggabungkan retrieval + LLM |
-| E5 Pertumbuhan graph | siap dijalankan | `bench growth --subset 25 50 100 --yes` (load+embed ulang per subset, snapshot `stats`) |
-| E6 Ekstraksi P/R | sebagian | `enrich` + cache + validasi evidence sudah ada; gold anotasi & skor P/R belum |
-| E7 RAGAS | belum | `evaluate` sudah punya jalur generator + judge; deps `ragas` belum dipasang |
-| E8 Ablasi | belum | menunggu hasil E1/E7 |
-| E9 Closed-book | siap dijalankan | `generate --mode closed-book` lalu `evaluate --generate --judge` |
+| E1 Vector vs Graph vs Hybrid (+ BM25) | terukur | `evaluate --method …`; hit@K, recall@K, precision@K, mrr@K (K=3/5/10) + mrr tak-dipotong, per hop; hasil di `results/*.summary.json` |
+| E2 Single vs Multi-hop | terukur (retrieval) | `generate` (RAG) + `evaluate --generate --judge`; ringkasan dipecah per `hops` |
+| E3 Graph traversal | terukur | `bench traverse --depth 1 2 3 --repeats N` (cold vs warm, p50/p95, satu driver) |
+| E4 End-to-end latency | terukur | `bench stages` — per tahap (`vector_s`, `graph_s`, `fusion_s`, `context_s`, `llm_s`) + `retrieval_total_s` |
+| E5 Pertumbuhan graph | terukur | `bench growth --subset 25 50 100 --relations both --yes` (query set tetap antar subset, snapshot `stats`) |
+| E6 Ekstraksi P/R | menunggu anotasi | `enrich` penuh 433 halaman (cache 7B); sheet `gold/extraction/gold.csv` → `check-extraction` → `score-extraction` |
+| E7 RAGAS | siap | ragas 0.4.x terpasang; `hybridrag ragas --input results/<metode>.jsonl` (judge ≠ generator, `think:false`) |
+| E8 Ablasi | sebagian | weighted-RRF via `HYBRID_GRAPH_WEIGHT`; rerank on/off via `--rerank` |
+| E9 Closed-book | siap | `generate --mode closed-book` lalu `evaluate --generate --judge` |
 
 ### Kontrol Metodologi
 
