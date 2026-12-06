@@ -33,5 +33,8 @@ def test_abulurd_has_father_fact():
 def test_qdrant_collection_populated():
     from qdrant_client import QdrantClient
 
+    from scripts import vector
+
     client = QdrantClient(url=config.QDRANT_URL)
-    assert client.count(config.QDRANT_COLLECTION).count > 0
+    # embed() builds <prefix>-<signature> collections; count the active one
+    assert client.count(vector.current_collection()).count > 0

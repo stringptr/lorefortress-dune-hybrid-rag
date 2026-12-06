@@ -19,39 +19,55 @@ def _latency_ms(values: list[float]) -> dict:
     }
 
 
+def _queries_with_seeds(entries, queries) -> list[dict]:
+    """Growth latency needs seeds present in the subset, else graph returns instantly."""
+    index = relations.build_index(entries)
+    matched = [q for q in queries if retrieval.link_query(q["question"], index)]
+    return matched
+
+
 def traverse(
     text: str = "House Atreides",
     depths: tuple[int, ...] = (1, 2, 3),
     repeats: int = 5,
     top_k: int = 10,
 ) -> dict:
-    """E3: Cypher-only latency per traversal depth, first call (cold) vs warm repeats."""
+    """E3: Cypher-only latency per traversal depth, first call (cold) vs warm repeats.
+
+    One driver is reused across all samples so "warm" measures Cypher, not connection setup.
+    """
     entries = load_entries()
     index = relations.build_index(entries)
+    driver = retrieval.GraphDatabase.driver(
+        config.NEO4J_URI, auth=(config.NEO4J_USER, config.NEO4J_PASSWORD)
+    )
     results = []
-    for depth in depths:
-        samples: list[float] = []
-        cold = error = None
-        count = 0
-        for attempt in range(repeats + 1):
-            started = time.perf_counter()
-            try:
-                _, ranked = retrieval.graph_entries(text, top_k, depth, index)
-            except Exception as exc:  # noqa: BLE001 - report an unreachable graph instead of crashing
-                error = f"{type(exc).__name__}: {exc}"
-                break
-            elapsed = time.perf_counter() - started
-            count = len(ranked)
-            if attempt == 0:
-                cold = elapsed
-            else:
-                samples.append(elapsed)
-        row = {"depth": depth, "results": count, "cold_ms": round(cold * 1000, 2) if cold else None}
-        row.update(_latency_ms(samples))
-        if error:
-            row["error"] = error
-        results.append(row)
-        progress.log(f"bench traverse: depth={depth} p50={row['p50_ms']}ms")
+    try:
+        for depth in depths:
+            samples: list[float] = []
+            cold = error = None
+            count = 0
+            for attempt in range(repeats + 1):
+                started = time.perf_counter()
+                try:
+                    _, ranked = retrieval.graph_entries(text, top_k, depth, index, driver=driver)
+                except Exception as exc:  # noqa: BLE001 - report an unreachable graph instead of crashing
+                    error = f"{type(exc).__name__}: {exc}"
+                    break
+                elapsed = time.perf_counter() - started
+                count = len(ranked)
+                if attempt == 0:
+                    cold = elapsed
+                else:
+                    samples.append(elapsed)
+            row = {"depth": depth, "results": count, "cold_ms": round(cold * 1000, 2) if cold else None}
+            row.update(_latency_ms(samples))
+            if error:
+                row["error"] = error
+            results.append(row)
+            progress.log(f"bench traverse: depth={depth} p50={row['p50_ms']}ms")
+    finally:
+        driver.close()
     return {"query": text, "depths": results}
 
 
@@ -95,7 +111,7 @@ def stages(
 def _growth_latency(entries, queries, bm25) -> dict:
     """E5 latency slice: retrieval-only p50/p95 for graph and hybrid on this subset."""
     if not queries:
-        return {"note": "gold queries.csv missing; latency skipped"}
+        return {"note": "no usable queries; latency skipped"}
     report: dict = {}
     for method in ("graph", "hybrid"):
         samples: list[float] = []
@@ -113,7 +129,6 @@ def _growth_latency(entries, queries, bm25) -> dict:
             samples.append(elapsed)
         report[method] = {**_latency_ms(samples), "errors": errors}
     return report
-
 
 def growth(subsets: tuple[int, ...] = (25, 50, 100), mode: str = "structured") -> dict:
     """E5: rebuild graph and vectors per corpus subset, recording size and counts.
@@ -156,7 +171,8 @@ def growth(subsets: tuple[int, ...] = (25, 50, 100), mode: str = "structured") -
                     "mode": loaded.get("mode"),
                 },
                 "embed": embedded.get("points_in_collection"),
-                "latency": _growth_latency(subset, queries, retrieval.BM25(subset)),
+                "latency": _growth_latency(subset, _queries_with_seeds(subset, queries),
+                                           retrieval.BM25(subset)),
             }
         )
     return {"subsets": snapshots, "final_state_percent": sorted(subsets)[-1]}

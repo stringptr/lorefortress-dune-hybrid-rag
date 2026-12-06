@@ -132,8 +132,13 @@ def graph_entries(
     top_k: int = 10,
     depth: int = 2,
     index: dict[str, str] | None = None,
+    driver=None,
 ) -> tuple[list[str], list[str]]:
-    """Entity-linked k-hop traversal; returns (seeds, ranked entry ids)."""
+    """Entity-linked k-hop traversal; returns (seeds, ranked entry ids).
+
+    Pass `driver` to reuse one connection across calls (bench traverse measures
+    Cypher latency, not per-call connection setup).
+    """
     if index is None:
         index = relations.build_index(load_entries())
     seeds = link_query(text, index)
@@ -152,12 +157,15 @@ def graph_entries(
         ORDER BY distance, entry_id
         LIMIT $limit
     """
-    driver = GraphDatabase.driver(config.NEO4J_URI, auth=(config.NEO4J_USER, config.NEO4J_PASSWORD))
+    close = driver is None
+    if driver is None:
+        driver = GraphDatabase.driver(config.NEO4J_URI, auth=(config.NEO4J_USER, config.NEO4J_PASSWORD))
     try:
         with driver.session() as session:
             rows = [dict(record) for record in session.run(cypher, seeds=seeds, limit=top_k)]
     finally:
-        driver.close()
+        if close:
+            driver.close()
     return seeds, _rank_graph_results(seeds, rows, top_k)
 
 

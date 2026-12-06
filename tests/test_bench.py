@@ -10,7 +10,7 @@ def test_latency_ms_handles_empty():
 def test_traverse_reports_cold_and_warm(monkeypatch):
     calls: list[tuple] = []
 
-    def fake_graph_entries(text, top_k, depth, index):
+    def fake_graph_entries(text, top_k, depth, index, driver=None):
         calls.append((depth, text))
         return ["arrakis"], ["arrakis", "caladan"]
 

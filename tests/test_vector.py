@@ -98,6 +98,14 @@ def _entries(n=2):
     ]
 
 
+@pytest.fixture(autouse=True)
+def _fresh_models():
+    # model singletons are process-lifetime; tests must not leak fakes between cases
+    vector.reset_models()
+    yield
+    vector.reset_models()
+
+
 def test_embed_signature_stable_and_sensitive():
     entries = _entries()
     sig = vector.embed_signature(entries, None, 700, 0, "m")

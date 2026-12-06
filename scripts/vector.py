@@ -13,6 +13,34 @@ from qdrant_client.models import Distance, FieldCondition, Filter, MatchAny, Poi
 from . import config, progress
 from .parse import chunk_text, load_entries
 
+# Model load costs ~0.5-0.7 s per instantiation; caching makes per-query latency
+# reflect the actual search, not startup (E1/E4/E5 fairness).
+_EMBED_MODEL = None
+_RERANKER = None
+
+
+def _get_embed_model():
+    global _EMBED_MODEL
+    if _EMBED_MODEL is None:
+        progress.log(f"vector: loading {config.EMBED_MODEL}")
+        _EMBED_MODEL = TextEmbedding(model_name=config.EMBED_MODEL)
+    return _EMBED_MODEL
+
+
+def _get_reranker():
+    global _RERANKER
+    if _RERANKER is None:
+        progress.log(f"vector: loading reranker {config.RERANK_MODEL}")
+        _RERANKER = TextCrossEncoder(model_name=config.RERANK_MODEL)
+    return _RERANKER
+
+
+# Singletons live for the process lifetime: changing EMBED_MODEL needs a restart.
+def reset_models() -> None:
+    global _EMBED_MODEL, _RERANKER
+    _EMBED_MODEL = None
+    _RERANKER = None
+
 
 def _state_path():
     return config.DATA / "embed_state.json"
@@ -178,8 +206,7 @@ def embed(
         tracker.set_postfix(chunks=len(chunks))
     progress.log(f"embed: {len(chunks)} chunks from {len(entries)} entries")
 
-    progress.log(f"embed: loading {config.EMBED_MODEL}")
-    model = TextEmbedding(model_name=config.EMBED_MODEL)
+    model = _get_embed_model()
     dim = len(next(iter(model.embed(["dimension probe"]))))
     progress.log(f"embed: dim={dim}, collection={collection}")
     ensure_collection(client, collection, dim, recreate)
@@ -239,7 +266,7 @@ def chunks_for_entries(entry_ids: list[str], per_entry: int = 2, query: str | No
         return []
     client = QdrantClient(url=config.QDRANT_URL)
     if query:
-        model = TextEmbedding(model_name=config.EMBED_MODEL)
+        model = _get_embed_model()
         vector = next(iter(model.embed([query]))).tolist()
         chunks: list[dict] = []
         for entry_id in entry_ids:
@@ -270,7 +297,7 @@ def chunks_for_entries(entry_ids: list[str], per_entry: int = 2, query: str | No
 def search(text: str, top_k: int = 5, rerank: bool | None = None) -> list[dict]:
     use_rerank = config.RERANK_ENABLED if rerank is None else rerank
     client = QdrantClient(url=config.QDRANT_URL)
-    model = TextEmbedding(model_name=config.EMBED_MODEL)
+    model = _get_embed_model()
     vector = next(iter(model.embed([text]))).tolist()
 
     candidates = max(top_k * 4, 20) if use_rerank else top_k
@@ -288,7 +315,7 @@ def search(text: str, top_k: int = 5, rerank: bool | None = None) -> list[dict]:
 
     if use_rerank and rows:
         progress.log(f"vector: reranking {len(rows)} candidates with {config.RERANK_MODEL}")
-        encoder = TextCrossEncoder(model_name=config.RERANK_MODEL)
+        encoder = _get_reranker()
         scores = list(encoder.rerank(text, [row["text"] for row in rows]))
         for row, score in zip(rows, scores):
             row["rerank_score"] = round(float(score), 4)
