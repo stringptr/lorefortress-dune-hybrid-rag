@@ -89,15 +89,44 @@ def stages(
     return {"queries": len(queries), "rerank": bool(rerank), "methods": report}
 
 
+def _growth_latency(entries, queries, bm25) -> dict:
+    """E5 latency slice: retrieval-only p50/p95 for graph and hybrid on this subset."""
+    if not queries:
+        return {"note": "gold queries.csv missing; latency skipped"}
+    report: dict = {}
+    for method in ("graph", "hybrid"):
+        samples: list[float] = []
+        errors = 0
+        for row in queries:
+            started = time.perf_counter()
+            retrieved = retrieval.retrieve(
+                row["question"], method=method, top_k=10, depth=2,
+                entries=entries, bm25=bm25,
+            )
+            elapsed = time.perf_counter() - started
+            if retrieved.get("error"):
+                errors += 1
+                continue
+            samples.append(elapsed)
+        report[method] = {**_latency_ms(samples), "errors": errors}
+    return report
+
+
 def growth(subsets: tuple[int, ...] = (25, 50, 100), mode: str = "structured") -> dict:
     """E5: rebuild graph and vectors per corpus subset, recording size and counts.
 
     Destructive: replaces the loaded graph and Qdrant collection at every step.
     """
     all_entries = load_entries()
+    queries: list[dict] = []
+    try:
+        queries = evaluate.read_queries(limit=5)
+    except SystemExit:
+        pass
     snapshots = []
     for percent in sorted(subsets):
         limit = max(1, round(len(all_entries) * percent / 100))
+        subset = all_entries[:limit]
         progress.log(f"bench growth: {percent}% ({limit} entries)")
         loaded = graph.load(limit=limit, mode=mode, reset=True)
         embedded = vector.embed(limit=limit)
@@ -111,15 +140,20 @@ def growth(subsets: tuple[int, ...] = (25, 50, 100), mode: str = "structured") -
                 "edges": snapshot["edges"],
                 "qdrant_points": snapshot["qdrant_points"],
                 "bytes": {
+                    # neo4j volume is preallocated (~constant); qdrant active dir is the
+                    # honest per-subset storage, the full volumes total is kept for reference
                     "neo4j": snapshot["neo4j_store_bytes"],
-                    "qdrant": snapshot["qdrant_store_bytes"],
+                    "qdrant_active": snapshot["qdrant_active_bytes"],
+                    "qdrant_volumes_total": snapshot["qdrant_store_bytes"],
                     "parsed": snapshot["bytes"]["parsed"],
                 },
                 "load": {
                     "entries": loaded.get("entries"),
                     "semantic_edges": loaded.get("semantic_edges"),
+                    "mode": loaded.get("mode"),
                 },
                 "embed": embedded.get("points_in_collection"),
+                "latency": _growth_latency(subset, queries, retrieval.BM25(subset)),
             }
         )
     return {"subsets": snapshots, "final_state_percent": sorted(subsets)[-1]}

@@ -59,5 +59,9 @@ def stats() -> dict:
     collection = current_collection()
     result["qdrant_collection"] = collection
     result["qdrant_points"] = client.count(collection).count
+    # Full volumes accumulate every cached subset collection; the active one is the honest number.
     result["qdrant_store_bytes"] = _dir_size(config.ROOT / "volumes" / "qdrant_data")
+    result["qdrant_active_bytes"] = _dir_size(
+        config.ROOT / "volumes" / "qdrant_data" / "collections" / collection
+    )
     return result
