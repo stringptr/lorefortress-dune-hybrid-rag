@@ -3,99 +3,206 @@
     {
       "percent": 25,
       "entries": 108,
+      "collection": "chunks-1c4fc3d2",
       "nodes": {
         "Author": 9,
         "Category": 26,
-        "Entity": 50,
+        "Entity": 816,
         "Entry": 108,
         "Fact": 340,
         "Source": 59
       },
       "edges": {
         "ALIAS_OF": 13,
+        "ALLY_OF": 4,
+        "CHILD_OF": 24,
         "CITES": 398,
+        "FOUNDED": 14,
+        "HAS_ENEMY": 42,
         "HAS_FACT": 356,
+        "HAS_FATHER": 208,
+        "HAS_GRANDFATHER": 24,
+        "HAS_GRANDMOTHER": 29,
+        "HAS_MENTOR": 409,
+        "HAS_MOTHER": 105,
+        "HAS_SPECIES": 274,
         "IN_CATEGORY": 213,
+        "KILLED_BY": 64,
+        "LED": 11,
+        "LOCATED_IN": 66,
+        "MEMBER_OF_HOUSE": 29,
         "MENTIONS": 592,
+        "OCCURRED_AT": 64,
+        "PARTICIPATED_IN": 52,
+        "PART_OF_SYSTEM": 29,
         "RELATED_TO": 686,
+        "RULED": 72,
+        "SIBLING_OF": 7,
         "WRITTEN_BY": 108
       },
       "qdrant_points": 1285,
       "bytes": {
-        "neo4j": 544887520,
-        "qdrant": 482534413,
+        "neo4j": 544922691,
+        "qdrant_active": 482571407,
+        "qdrant_volumes_total": 1447855448,
         "parsed": 6650665
       },
       "load": {
         "entries": 108,
-        "semantic_edges": 0
+        "semantic_edges": 1936,
+        "mode": "both"
       },
-      "embed": 1285
+      "embed": 1285,
+      "latency": {
+        "graph": {
+          "n": 4,
+          "p50_ms": 14.1,
+          "p95_ms": 90.4,
+          "errors": 0
+        },
+        "hybrid": {
+          "n": 4,
+          "p50_ms": 64.5,
+          "p95_ms": 531.3,
+          "errors": 0
+        }
+      }
     },
     {
       "percent": 50,
       "entries": 216,
+      "collection": "chunks-18d16dcc",
       "nodes": {
         "Author": 9,
         "Category": 31,
-        "Entity": 50,
+        "Entity": 743,
         "Entry": 216,
         "Fact": 673,
         "Source": 87
       },
       "edges": {
         "ALIAS_OF": 22,
+        "ALLY_OF": 4,
+        "CHILD_OF": 24,
         "CITES": 806,
+        "FOUNDED": 16,
+        "HAS_ENEMY": 44,
         "HAS_FACT": 717,
+        "HAS_FATHER": 213,
+        "HAS_GRANDFATHER": 26,
+        "HAS_GRANDMOTHER": 31,
+        "HAS_MENTOR": 423,
+        "HAS_MOTHER": 107,
+        "HAS_SPECIES": 284,
         "IN_CATEGORY": 427,
+        "KILLED_BY": 64,
+        "LED": 11,
+        "LOCATED_IN": 68,
+        "MEMBER_OF_HOUSE": 29,
         "MENTIONS": 1922,
+        "OCCURRED_AT": 64,
+        "PARTICIPATED_IN": 52,
+        "PART_OF_SYSTEM": 31,
         "RELATED_TO": 1894,
+        "RULED": 77,
+        "SIBLING_OF": 7,
         "WRITTEN_BY": 216
       },
       "qdrant_points": 2497,
       "bytes": {
-        "neo4j": 544950653,
-        "qdrant": 482547086,
+        "neo4j": 545084736,
+        "qdrant_active": 482606563,
+        "qdrant_volumes_total": 1447855448,
         "parsed": 6650665
       },
       "load": {
         "entries": 216,
-        "semantic_edges": 0
+        "semantic_edges": 1936,
+        "mode": "both"
       },
-      "embed": 2497
+      "embed": 2497,
+      "latency": {
+        "graph": {
+          "n": 4,
+          "p50_ms": 12.7,
+          "p95_ms": 27.4,
+          "errors": 0
+        },
+        "hybrid": {
+          "n": 4,
+          "p50_ms": 67.5,
+          "p95_ms": 93.2,
+          "errors": 0
+        }
+      }
     },
     {
       "percent": 100,
       "entries": 433,
+      "collection": "chunks-e3c2e337",
       "nodes": {
         "Author": 9,
         "Category": 33,
-        "Entity": 50,
+        "Entity": 613,
         "Entry": 433,
         "Fact": 1245,
         "Source": 147
       },
       "edges": {
         "ALIAS_OF": 50,
+        "ALLY_OF": 6,
+        "CHILD_OF": 29,
         "CITES": 1589,
+        "FOUNDED": 16,
+        "HAS_ENEMY": 46,
         "HAS_FACT": 1363,
+        "HAS_FATHER": 254,
+        "HAS_GRANDFATHER": 32,
+        "HAS_GRANDMOTHER": 38,
+        "HAS_MENTOR": 504,
+        "HAS_MOTHER": 129,
+        "HAS_SPECIES": 299,
         "IN_CATEGORY": 870,
-        "LOCATED_IN": 1,
+        "KILLED_BY": 75,
+        "LED": 12,
+        "LOCATED_IN": 69,
+        "MEMBER_OF_HOUSE": 30,
         "MENTIONS": 6410,
+        "OCCURRED_AT": 64,
+        "PARTICIPATED_IN": 55,
+        "PART_OF_SYSTEM": 31,
         "RELATED_TO": 5363,
+        "RULED": 84,
+        "SIBLING_OF": 9,
         "WRITTEN_BY": 433
       },
       "qdrant_points": 4930,
       "bytes": {
-        "neo4j": 545133476,
-        "qdrant": 482534413,
+        "neo4j": 545337023,
+        "qdrant_active": 482677121,
+        "qdrant_volumes_total": 1447855448,
         "parsed": 6650665
       },
       "load": {
         "entries": 433,
-        "semantic_edges": 1
+        "semantic_edges": 1937,
+        "mode": "both"
       },
-      "embed": 4930
+      "embed": 4930,
+      "latency": {
+        "graph": {
+          "n": 4,
+          "p50_ms": 70.8,
+          "p95_ms": 83.8,
+          "errors": 0
+        },
+        "hybrid": {
+          "n": 4,
+          "p50_ms": 132.8,
+          "p95_ms": 176.9,
+          "errors": 0
+        }
+      }
     }
   ],
   "final_state_percent": 100
