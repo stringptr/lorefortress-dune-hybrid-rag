@@ -32,6 +32,14 @@ def build_samples(rows: list[dict]) -> list:
     ]
 
 
+def _scores(frame) -> dict:
+    """Mean per metric; fail loudly when ragas silently produced fewer than all four."""
+    missing = [metric for metric in METRICS if metric not in frame.columns]
+    if missing:
+        raise SystemExit(f"ragas produced no score for: {', '.join(missing)}; check judge output")
+    return {metric: round(float(frame[metric].mean()), 4) for metric in METRICS}
+
+
 def run_ragas(input_path: str, limit: int | None = None, output: str | None = None) -> dict:
     from pathlib import Path
 
@@ -55,16 +63,20 @@ def run_ragas(input_path: str, limit: int | None = None, output: str | None = No
         raise SystemExit(f"no usable rows in {input_path}; run `evaluate --generate` first")
 
     progress.log(f"ragas: {len(rows)} rows, judge={config.RAGAS_JUDGE_MODEL}")
-    judge = LangchainLLMWrapper(
-        ChatOpenAI(
-            model=config.RAGAS_JUDGE_MODEL,
-            base_url=config.LLM_BASE_URL,
-            api_key=config.LLM_API_KEY,
-            temperature=0,
-            # the judge may be a thinking model; reasoning before JSON breaks parsing
-            extra_body={"think": False},
-        )
+    judge_kwargs = dict(
+        model=config.RAGAS_JUDGE_MODEL,
+        base_url=config.LLM_BASE_URL,
+        api_key=config.LLM_API_KEY,
+        temperature=0,
+        # the judge may be a thinking model; reasoning before JSON breaks parsing
+        extra_body={"think": False},
     )
+    try:
+        judge_llm = ChatOpenAI(**judge_kwargs)
+    except Exception:  # noqa: BLE001 - older langchain-openai rejects extra_body
+        judge_kwargs.pop("extra_body")
+        judge_llm = ChatOpenAI(**judge_kwargs)
+    judge = LangchainLLMWrapper(judge_llm)
     embeddings = LangchainEmbeddingsWrapper(
         OllamaEmbeddings(model=config.RAGAS_EMBED_MODEL, base_url=config.OLLAMA_BASE_URL)
     )
@@ -77,7 +89,7 @@ def run_ragas(input_path: str, limit: int | None = None, output: str | None = No
     )
 
     frame = result.to_pandas()
-    scores = {metric: round(float(frame[metric].mean()), 4) for metric in METRICS if metric in frame}
+    scores = _scores(frame)
     report = {
         "input": input_path,
         "queries": len(rows),

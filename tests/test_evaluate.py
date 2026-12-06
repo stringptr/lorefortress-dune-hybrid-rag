@@ -189,3 +189,20 @@ def test_ragas_gate_uses_generate_model(monkeypatch):
     monkeypatch.setattr(ragas_eval.config, "GENERATE_MODEL", "judge-model")
     with pytest.raises(SystemExit):
         ragas_eval.run_ragas("results/whatever.jsonl")
+
+
+def test_ragas_scores_fail_loudly_when_a_metric_is_missing():
+    import pandas as pd
+
+    from scripts import ragas_eval
+
+    partial = pd.DataFrame([{"faithfulness": 0.5, "answer_relevancy": 0.75}])
+    with pytest.raises(SystemExit, match="context_precision"):
+        ragas_eval._scores(partial)
+    full = pd.DataFrame([
+        {"faithfulness": 0.5, "answer_relevancy": 0.5, "context_precision": 1.0, "context_recall": 0.0},
+        {"faithfulness": 1.0, "answer_relevancy": 0.5, "context_precision": 1.0, "context_recall": 0.0},
+    ])
+    scores = ragas_eval._scores(full)
+    assert scores["faithfulness"] == 0.75
+    assert len(scores) == 4
