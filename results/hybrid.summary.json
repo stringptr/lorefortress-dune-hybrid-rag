@@ -1,8 +1,8 @@
 {
   "method": "hybrid",
   "generator": "hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M",
-  "generate": false,
-  "judge": false,
+  "generate": true,
+  "judge": true,
   "with_triples": false,
   "queries": 94,
   "hit@3": 0.9362,
@@ -18,8 +18,11 @@
   "precision@10": 0.2255,
   "mrr@10": 0.8536,
   "mrr": 0.8536,
-  "latency_p50_s": 0.1307,
-  "latency_p95_s": 0.1666,
+  "em": 0.1702,
+  "f1": 0.2257,
+  "judge_accuracy": 0.2021,
+  "latency_p50_s": 0.1206,
+  "latency_p95_s": 0.1505,
   "by_hops": {
     "1": {
       "queries": 41,
@@ -36,8 +39,11 @@
       "precision@10": 0.2146,
       "mrr@10": 0.7415,
       "mrr": 0.7415,
-      "latency_p50_s": 0.1348,
-      "latency_p95_s": 0.1507
+      "em": 0.3171,
+      "f1": 0.4063,
+      "judge_accuracy": 0.3902,
+      "latency_p50_s": 0.1229,
+      "latency_p95_s": 0.1487
     },
     "2": {
       "queries": 30,
@@ -54,8 +60,11 @@
       "precision@10": 0.22,
       "mrr@10": 0.9389,
       "mrr": 0.9389,
-      "latency_p50_s": 0.1301,
-      "latency_p95_s": 0.1526
+      "em": 0.0667,
+      "f1": 0.1111,
+      "judge_accuracy": 0.0667,
+      "latency_p50_s": 0.1168,
+      "latency_p95_s": 0.1462
     },
     "3": {
       "queries": 23,
@@ -72,8 +81,11 @@
       "precision@10": 0.2522,
       "mrr@10": 0.942,
       "mrr": 0.942,
-      "latency_p50_s": 0.1304,
-      "latency_p95_s": 0.1692
+      "em": 0.0435,
+      "f1": 0.0531,
+      "judge_accuracy": 0.0435,
+      "latency_p50_s": 0.1182,
+      "latency_p95_s": 0.1505
     }
   }
 }
