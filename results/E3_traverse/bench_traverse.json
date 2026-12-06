@@ -1,0 +1,29 @@
+{
+  "query": "House Atreides",
+  "depths": [
+    {
+      "depth": 1,
+      "results": 10,
+      "cold_ms": 148.24,
+      "n": 5,
+      "p50_ms": 58.4,
+      "p95_ms": 59.0
+    },
+    {
+      "depth": 2,
+      "results": 10,
+      "cold_ms": 66.95,
+      "n": 5,
+      "p50_ms": 67.0,
+      "p95_ms": 69.2
+    },
+    {
+      "depth": 3,
+      "results": 10,
+      "cold_ms": 1088.83,
+      "n": 5,
+      "p50_ms": 1002.5,
+      "p95_ms": 1014.9
+    }
+  ]
+}
