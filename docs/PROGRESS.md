@@ -728,3 +728,20 @@ Semua klaim kritik-3 diverifikasi benar dengan pengukuran live (services lokal).
 - `scripts/ragas_eval.py`, `scripts/evaluate.py`, `scripts/cli.py`, `.env.example`
 - `tests/test_evaluate.py`
 - `docs/PROJECT_OVERVIEW.md` (tabel status E), `docs/PROGRESS.md`, `results/*`
+
+## 2026-12-06 - Arsip results per eksperimen + experiment_summary.md
+
+**Commit:** lihat `git log -- results/E*` (organisasi) setelah bbe3c38
+
+**Deskripsi:**
+results/ diorganisir manual (tanpa ubah kode): folder E1_retrieval, E2_hops, E3_traverse, E4_stages, E5_growth, E7_ragas, E9_closed_book berisi salinan beri nama parameter (hybrid.retrieval_only, hybrid.generate.judge, hybrid.closed_book). Salinan root dipertahankan agar CLI (compare, ragas, dsb.) tetap jalan. Varian hybrid retrieval-only dipulihkan dari commit 9e081a4 karena root hybrid.* telah ditimpa run generate+judge. experiment_summary.md menyimpan perintah, angka utama, dan catatan metodologis untuk laporan. Koreksi penting: E9 closed-book = 8/94 judge-correct (5 hop-1, 3 hop-2, 0 hop-3), bukan nol sempurna.
+
+**Catatan:**
+- Run CLI baru tetap menulis ke root dengan nama default; pindah manual ke folder E setelahnya.
+- compare_results hanya membaca glob root non-rekursif - tabel perbandingan hidup di experiment_summary.md.
+
+**Hasil:**
+- 16 file arsip di 7 folder E + experiment_summary.md; semua angka ditarik langsung dari summary committed.
+
+**File yang diubah:**
+- `results/E*/*`, `results/experiment_summary.md`, `docs/PROGRESS.md`
