@@ -152,6 +152,8 @@ def test_compare_results_reads_summaries(tmp_path, monkeypatch):
 
 
 def test_ragas_load_rows_and_build_samples(tmp_path):
+    from ragas.dataset_schema import EvaluationDataset
+
     from scripts import ragas_eval
 
     path = tmp_path / "r.jsonl"
@@ -166,5 +168,16 @@ def test_ragas_load_rows_and_build_samples(tmp_path):
     )
     rows = ragas_eval.load_rows(str(path))
     assert rows == [good]
-    samples = ragas_eval.build_samples(rows)
-    assert samples[0].user_input == "Who?" and samples[0].retrieved_contexts == ["c1", "c2"]
+    dataset = EvaluationDataset(samples=ragas_eval.build_samples(rows))
+    assert len(dataset) == 1
+    sample = dataset[0]
+    assert sample.user_input == "Who?" and sample.retrieved_contexts == ["c1", "c2"]
+
+
+def test_ragas_gate_uses_generate_model(monkeypatch):
+    from scripts import ragas_eval
+
+    monkeypatch.setattr(ragas_eval.config, "RAGAS_JUDGE_MODEL", "judge-model")
+    monkeypatch.setattr(ragas_eval.config, "GENERATE_MODEL", "judge-model")
+    with pytest.raises(SystemExit):
+        ragas_eval.run_ragas("results/whatever.jsonl")

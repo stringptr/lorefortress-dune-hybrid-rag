@@ -36,6 +36,7 @@ def run_ragas(input_path: str, limit: int | None = None, output: str | None = No
     from langchain_ollama import OllamaEmbeddings
     from langchain_openai import ChatOpenAI
     from ragas import evaluate
+    from ragas.dataset_schema import EvaluationDataset
     from ragas.embeddings import LangchainEmbeddingsWrapper
     from ragas.llms import LangchainLLMWrapper
     from ragas.metrics import (
@@ -45,8 +46,8 @@ def run_ragas(input_path: str, limit: int | None = None, output: str | None = No
         faithfulness,
     )
 
-    if config.RAGAS_JUDGE_MODEL == config.LLM_MODEL:
-        raise SystemExit("RAGAS_JUDGE_MODEL must differ from LLM_MODEL")
+    if config.RAGAS_JUDGE_MODEL == config.GENERATE_MODEL:
+        raise SystemExit("RAGAS_JUDGE_MODEL must differ from GENERATE_MODEL")
     rows = load_rows(input_path, limit)
     if not rows:
         raise SystemExit(f"no usable rows in {input_path}; run `evaluate --generate` first")
@@ -64,7 +65,7 @@ def run_ragas(input_path: str, limit: int | None = None, output: str | None = No
         OllamaEmbeddings(model=config.RAGAS_EMBED_MODEL, base_url=config.OLLAMA_BASE_URL)
     )
     result = evaluate(
-        dataset=build_samples(rows),
+        dataset=EvaluationDataset(samples=build_samples(rows)),
         metrics=[faithfulness, answer_relevancy, context_precision, context_recall],
         llm=judge,
         embeddings=embeddings,
