@@ -118,7 +118,8 @@ def main(argv: list[str] | None = None) -> None:
                              parents=[common])
     ragas_p.add_argument("--input", default="results/hybrid.jsonl")
     ragas_p.add_argument("--limit", type=int, default=None)
-    ragas_p.add_argument("--output", default=None, help="results file name (default ragas_summary.json)")
+    ragas_p.add_argument("--output", default=None,
+                         help="results file name (default ragas_<input-stem>_summary.json)")
 
     gold_p = sub.add_parser("gold", help="build the gold query set with LLM annotators", parents=[common])
     gold_sub = gold_p.add_subparsers(dest="gold_command", required=True)

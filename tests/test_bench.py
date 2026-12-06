@@ -63,3 +63,23 @@ def test_stages_aggregates_timings(monkeypatch):
 def test_growth_is_blocked_without_confirmation():
     with pytest.raises(SystemExit):
         cli.main(["bench", "growth"])
+
+
+def test_growth_latency_reports_p50_and_skips_errors(monkeypatch):
+    queries = [{"question": "Who rules Arrakis?"}, {"question": "broken?"}]
+    entries = [{"entry_id": "arrakis", "title": "Arrakis"}]
+
+    def fake_retrieve(text, **kwargs):
+        if "broken" in text:
+            return {"results": [], "error": "ServiceUnavailable: down"}
+        return {"results": [{"entry_id": "arrakis"}], "timings": {}}
+
+    monkeypatch.setattr(bench.retrieval, "retrieve", fake_retrieve)
+    report = bench._growth_latency(entries, queries, bm25=None)
+    assert report["graph"]["n"] == 1
+    assert report["graph"]["errors"] == 1
+    assert report["hybrid"]["n"] == 1
+
+
+def test_growth_latency_without_queries_is_a_note():
+    assert bench._growth_latency([], [], bm25=None)["note"]

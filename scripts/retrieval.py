@@ -16,9 +16,10 @@ from .vector import search as vector_search
 RRF_K = 60
 TOKEN_RE = re.compile(r"[a-z0-9']+")
 METHODS = ("vector", "graph", "bm25", "hybrid")
-# Traversal must stay inside Entry nodes: Fact/Category/Author/Source hubs otherwise
+# Traversal must stay inside Entry/Entity nodes: Fact/Category/Author/Source hubs otherwise
 # connect unrelated entries (a Category link alone reaches every same-category page).
-ENTRY_ONLY_PATH_FILTER = "all(n IN nodes(p) WHERE n:Entry)"
+# Entity is allowed so LLM edges to unresolved entities stay reachable (name property).
+PATH_NODE_FILTER = "all(n IN nodes(p) WHERE n:Entry OR n:Entity)"
 
 
 def tokenize(text: str) -> list[str]:
@@ -150,7 +151,7 @@ def graph_entries(
     cypher = f"""
         MATCH (s:Entry) WHERE s.entry_id IN $seeds
         OPTIONAL MATCH p=(s)-[*1..{depth}]-(t:Entry)
-        WHERE {ENTRY_ONLY_PATH_FILTER}
+        WHERE {PATH_NODE_FILTER}
         WITH s, t, length(p) AS hops
         WITH coalesce(t, s) AS node, min(coalesce(hops, 0)) AS distance
         RETURN node.entry_id AS entry_id, distance
@@ -177,7 +178,7 @@ def graph_triples(entry_ids: list[str], depth: int = 2, limit: int = 60) -> list
     cypher = f"""
         MATCH p=(s:Entry)-[*1..{depth}]-(t:Entry)
         WHERE s.entry_id IN $seeds
-          AND {ENTRY_ONLY_PATH_FILTER}
+          AND {PATH_NODE_FILTER}
         UNWIND [i IN range(0, size(relationships(p)) - 1) |
             {{subject: coalesce(nodes(p)[i].title, nodes(p)[i].name),
               relation: type(relationships(p)[i]),

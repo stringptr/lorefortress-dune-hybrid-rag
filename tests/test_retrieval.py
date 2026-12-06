@@ -52,9 +52,46 @@ def test_graph_triples_skip_empty_seeds():
 
 
 def test_entry_only_path_filter_is_applied_to_both_graph_queries():
-    # The graph retriever and graph_triples must both restrict paths to Entry nodes,
-    # otherwise Category/Fact hubs connect unrelated entries (the recall@3=0.09 bug).
-    assert "all(n IN nodes(p) WHERE n:Entry)" in retrieval.ENTRY_ONLY_PATH_FILTER
+    # The graph retriever and graph_triples must both restrict paths to Entry/Entity
+    # nodes, otherwise Category/Fact hubs connect unrelated entries (recall@3=0.09 bug).
+    assert "all(n IN nodes(p) WHERE n:Entry OR n:Entity)" in retrieval.PATH_NODE_FILTER
+
+
+def test_graph_triples_cypher_carries_the_filter(monkeypatch):
+    captured = {}
+
+    class FakeResult:
+        def __iter__(self):
+            return iter([{"subject": "A", "relation": "HAS_FATHER", "key": "", "target": "B"}])
+
+    class FakeSession:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def run(self, cypher, **kwargs):
+            captured["cypher"] = cypher
+            captured["kwargs"] = kwargs
+            return FakeResult()
+
+    class FakeDriver:
+        @classmethod
+        def driver(cls, uri, auth=None):
+            return cls()
+
+        def session(self):
+            return FakeSession()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(retrieval, "GraphDatabase", FakeDriver)
+    triples = retrieval.graph_triples(["arrakis"], depth=2)
+    assert captured["kwargs"]["seeds"] == ["arrakis"]
+    assert "all(n IN nodes(p) WHERE n:Entry OR n:Entity)" in captured["cypher"]
+    assert triples[0]["subject"] == "A"
 
 
 def test_graph_entries_filters_and_ranks(monkeypatch):
@@ -101,7 +138,7 @@ def test_graph_entries_filters_and_ranks(monkeypatch):
 
     assert seeds == ["arrakis"]
     assert ranked[0] == "arrakis" and "caladan" in ranked
-    assert "all(n IN nodes(p) WHERE n:Entry)" in captured["cypher"]
+    assert "all(n IN nodes(p) WHERE n:Entry OR n:Entity)" in captured["cypher"]
     assert captured["kwargs"]["seeds"] == ["arrakis"]
 
 

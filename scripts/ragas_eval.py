@@ -33,6 +33,8 @@ def build_samples(rows: list[dict]) -> list:
 
 
 def run_ragas(input_path: str, limit: int | None = None, output: str | None = None) -> dict:
+    from pathlib import Path
+
     from langchain_ollama import OllamaEmbeddings
     from langchain_openai import ChatOpenAI
     from ragas import evaluate
@@ -59,6 +61,8 @@ def run_ragas(input_path: str, limit: int | None = None, output: str | None = No
             base_url=config.LLM_BASE_URL,
             api_key=config.LLM_API_KEY,
             temperature=0,
+            # the judge may be a thinking model; reasoning before JSON breaks parsing
+            extra_body={"think": False},
         )
     )
     embeddings = LangchainEmbeddingsWrapper(
@@ -81,7 +85,8 @@ def run_ragas(input_path: str, limit: int | None = None, output: str | None = No
         "embedding": config.RAGAS_EMBED_MODEL,
         "metrics": scores,
     }
-    path = config.RESULTS / (output or "ragas_summary.json")
+    stem = Path(input_path).stem
+    path = config.RESULTS / (output or f"ragas_{stem}_summary.json")
     config.RESULTS.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     return {**report, "output": str(path)}

@@ -149,6 +149,9 @@ def test_compare_results_reads_summaries(tmp_path, monkeypatch):
         encoding="utf-8",
     )
     (tmp_path / "bench_traverse.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "extraction.summary.json").write_text(
+        '{"entries": 5, "relations": {"precision": 0.4}}', encoding="utf-8"
+    )
     rows = evaluate.compare_results()
     assert len(rows) == 1
     assert rows[0]["file"] == "bm25.summary.json"

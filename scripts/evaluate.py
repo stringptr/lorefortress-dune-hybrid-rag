@@ -152,10 +152,15 @@ def write_results(name: str, rows: list[dict]) -> Path:
 
 
 def compare_results() -> list[dict]:
-    """Side-by-side table of every results/*.summary.json for the report."""
+    """Side-by-side table of every retrieval summary in results/ for the report."""
+    from . import retrieval as retrieval_module
+
     rows = []
     for path in sorted(config.RESULTS.glob("*.summary.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
+        # score-extraction and other non-retrieval summaries have no method field
+        if data.get("method") not in retrieval_module.METHODS:
+            continue
         rows.append(
             {
                 "file": path.name,
