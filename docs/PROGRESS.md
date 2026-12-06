@@ -688,3 +688,24 @@ Audit kritik kedua (13 klaim) terverifikasi benar kecuali nuansa kecil di gold_c
 **File yang diubah:**
 - `scripts/vector.py`, `scripts/bench.py`, `scripts/retrieval.py`, `scripts/evaluate.py`, `scripts/ragas_eval.py`, `scripts/llm.py`, `scripts/cli.py`
 - `tests/test_vector.py`, `tests/test_bench.py`, `tests/test_retrieval.py`, `tests/test_evaluate.py`, `tests/test_integration.py`
+
+## 2026-12-06 - Audit kritik-3: P0-P4 diperbaiki dan diverifikasi hidup
+
+**Commit:** 6bd9f51, 963c45a, 9920125, 24a4c45, 845afe0, 9e081a4
+
+**Deskripsi:**
+Semua klaim kritik-3 diverifikasi benar dengan pengukuran live (services lokal). P0: variabel `cached` (counter) tertimpa dict bacaan cache → TypeError di jalur cache-hit saat model cocok; diperbaiki dengan `cached_page` + 2 test enrich loop (hit = tanpa panggilan LLM; cache model lain = re-extract + rewrite). P1: filter path dipisah — `graph_entries` interior Entry-only, `graph_triples` Entity hanya endpoint akhir (interior Entry) via `ENTITY_ENDPOINT_PATH_FILTER`; terbukti perlu setelah reload: `entity:human` kini 71 edge, `not mentioned` 39. P2: query set latency E5 dipilih sekali di subset terkecil (fallback scan penuh, note bila kosong) sehingga komposisi query tetap antar subset. P3: driver Neo4j singleton proses (`_get_driver`/`reset_driver`) dipakai `graph_entries`/`graph_triples`; latensi E4/E5 bebas Bolt handshake. P4: `_scores` RAGAS gagal keras bila metrik < 4 hilang; fallback konstruktor ChatOpenAI tanpa `extra_body`.
+
+**Catatan:**
+- Terbukti live: enrich `--limit 2` → cached=2, processed=0 tanpa TypeError (jalur yang tadinya crash).
+- Depth-3 traverse terukur ulang penuh: p50 1002,5 ms (cold 1088,8) — ~15x depth-2; dilaporkan apa adanya sebagai biaya eksplorasi near-full component.
+- `docs/PROJECT_OVERVIEW.md` §D dapat subsection "Justifikasi Skema" (481 key/343 single-use; 180/433 tanpa kartu; 184/253 di luar label bersih; edge-membawa-semantik; preseden DBpedia/Wikidata/GraphRAG; trade-off + konsekuensi filter) dan tabel status eksperimen diperbarui.
+- E1 regenerasi penuh di graph final (mode=both, 1937 semantic edges): hybrid mrr@10 0,854 / hit@3 0,936 / recall@10 0,700; graph 0,826/0,894/0,605; bm25 0,855/0,904/0,508; vector 0,732/0,777/0,528.
+
+**Hasil:**
+- Unit test 122 lulus (3 integration ikut live); results/ E1×4 + bench_traverse + bench_stages + bench_growth ter-commit.
+
+**File yang diubah:**
+- `scripts/llm.py`, `scripts/retrieval.py`, `scripts/bench.py`, `scripts/ragas_eval.py`
+- `tests/test_llm_schema.py`, `tests/test_retrieval.py`, `tests/test_bench.py`, `tests/test_evaluate.py`
+- `docs/PROJECT_OVERVIEW.md`, `docs/PROGRESS.md`, `results/*`, `.env.example`
