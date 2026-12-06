@@ -652,3 +652,21 @@ Ekstraktor 7B (bartowski Qwen2.5-7B Q4_K_M di Colab) berulang di temperature 0: 
 
 **File yang diubah:**
 - `scripts/evaluate.py`, `tests/test_evaluate.py`, `docs/PROJECT_OVERVIEW.md`
+
+## 2026-12-05/06 - Audit rubrik: 4 blocker + 3 akurasi diperbaiki
+
+**Commit:** 321afa0, af5c046, 5f173ba, b53b192, 4ebeadd
+
+**Deskripsi:**
+Audit kode terhadap rubrik dosen menemukan 4 blocker yang semuanya terverifikasi dan diperbaiki. (1) Graph retriever: path traversal menembus hub Fact/Category (recall@3 hop-1 hanya 0.092; q0008 "Arrakis" mengembalikan alia-atreides) dan seed tidak pernah masuk ranking - kini Cypher membawa `all(n IN nodes(p) WHERE n:Entry)` via konstanta ENTRY_ONLY_PATH_FILTER di kedua query (graph_entries + graph_triples), seed dipin distance-0 di _rank_graph_results, dan load_entries tidak dijalankan saat index diberikan (E3/E4 bersih). (2) ragas: samples dibungkus EvaluationDataset (list membuat evaluate() crash) dan gate judge dibandingkan ke GENERATE_MODEL. (3) bench growth kini mengukur latency retrieval-only per subset (5 gold query, graph+hybrid, p50/p95 + error count) dan memisahkan qdrant_active_bytes (direktori koleksi aktif) dari volumes total yang kumulatif akibat cache signature. (4) score_extraction menghitung halaman entity-only (union gold_entities | gold_triples). P1: gold_contained jadi substring ternormalisasi (urutan kata dihitung; limitation kontradiksi didokumentasikan), triple graph masuk context_texts agar RAGAS melihat konteks yang benar, dan bench stages menambah retrieval_total_s terpisah dari llm_s.
+
+**Catatan:**
+- Semua angka E1/E3/E4 lama invalid akibat fix graph retriever - regenerate wajib sebelum laporan.
+- Verify live yang tersisa di mesin anggota: q0008 graph top-1 = arrakis, recall hop-1 naik, ragas --limit 2 jalan, bench growth punya field latency, isi gold/extraction/gold.csv lalu score-extraction.
+
+**Hasil:**
+- Unit test: 112 lulus, 3 integration skip (test baru: filter Entry di kedua Cypher, ranking seed-first, lazy corpus load, EvaluationDataset, gate GENERATE_MODEL, entity-only P/R, substring order-sensitivity, triples di contexts, retrieval_total_s).
+
+**File yang diubah:**
+- `scripts/retrieval.py`, `scripts/ragas_eval.py`, `scripts/bench.py`, `scripts/stats.py`, `scripts/gold.py`, `scripts/evaluate.py`, `scripts/generate.py`
+- `tests/test_retrieval.py`, `tests/test_evaluate.py`, `tests/test_gold.py`, `tests/test_generate.py`, `tests/test_bench.py`
