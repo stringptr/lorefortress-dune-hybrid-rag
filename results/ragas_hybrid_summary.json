@@ -1,0 +1,12 @@
+{
+  "input": "results/hybrid.jsonl",
+  "queries": 2,
+  "judge": "hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF:Q4_K_M",
+  "embedding": "nomic-embed-text",
+  "metrics": {
+    "faithfulness": 1.0,
+    "answer_relevancy": 0.2672,
+    "context_precision": 0.6513,
+    "context_recall": 0.5
+  }
+}

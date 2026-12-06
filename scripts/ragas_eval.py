@@ -55,6 +55,7 @@ def run_ragas(input_path: str, limit: int | None = None, output: str | None = No
         context_recall,
         faithfulness,
     )
+    from ragas.run_config import RunConfig
 
     if config.RAGAS_JUDGE_MODEL == config.GENERATE_MODEL:
         raise SystemExit("RAGAS_JUDGE_MODEL must differ from GENERATE_MODEL")
@@ -86,6 +87,9 @@ def run_ragas(input_path: str, limit: int | None = None, output: str | None = No
         llm=judge,
         embeddings=embeddings,
         show_progress=True,
+        # the judge still runs its thinking phase even with think:false, so each
+        # call can take minutes; 16 default workers only queue timeouts behind it
+        run_config=RunConfig(timeout=600, max_retries=2, max_workers=2),
     )
 
     frame = result.to_pandas()
