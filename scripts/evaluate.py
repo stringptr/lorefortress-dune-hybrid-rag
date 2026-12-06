@@ -189,15 +189,16 @@ def _parse_json(raw: str | None) -> dict:
 
 
 def gold_contained(predicted: str, gold: str) -> bool:
-    """Deterministic acceptance: every normalized gold token appears in the prediction.
+    """Deterministic acceptance: the normalized gold phrase appears in the prediction.
 
-    Sidesteps weak judges that contradict their own instructions on trivial matches
-    ("Canopus system" for gold "Canopus").
+    A lexical check cannot detect contradictions ("Canopus was destroyed" contains
+    "canopus"); anything beyond presence is the LLM judge's job - the pre-check only
+    settles the trivial matches weak judges get wrong.
     """
-    gold_tokens = set(normalize_answer(gold).split())
-    if not gold_tokens:
+    gold_phrase = normalize_answer(gold)
+    if not gold_phrase:
         return False
-    return gold_tokens <= set(normalize_answer(predicted).split())
+    return gold_phrase in normalize_answer(predicted)
 
 
 def judge_answer(

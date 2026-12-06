@@ -55,6 +55,8 @@ def test_stages_aggregates_timings(monkeypatch):
     stages = report["methods"]["hybrid"]["stages"]
     assert stages["vector_s"]["p50_ms"] == 100.0
     assert stages["llm_s"]["n"] == 1
+    assert stages["retrieval_total_s"]["p50_ms"] == 110.0
+    assert stages["total_s"]["p50_ms"] == 610.0
     assert report["methods"]["hybrid"]["errors"] == 0
 
 

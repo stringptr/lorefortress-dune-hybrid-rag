@@ -44,14 +44,17 @@ def build_context(chunks: list[dict], max_chars: int = 6000, triples: list[dict]
         blocks.append(block)
         used += len(block)
     if triples:
-        lines = [
-            f"- {t['subject']} -[{t['relation']}"
-            + (f": {t['key']}" if t.get("key") else "")
-            + f"]-> {t['target']}"
-            for t in triples
-        ]
-        blocks.append("Graph relations:\n" + "\n".join(lines))
+        blocks.append("Graph relations:\n" + _triple_lines(triples))
     return "\n\n".join(blocks)
+
+
+def _triple_lines(triples: list[dict]) -> str:
+    return "\n".join(
+        f"- {t['subject']} -[{t['relation']}"
+        + (f": {t['key']}" if t.get("key") else "")
+        + f"]-> {t['target']}"
+        for t in triples
+    )
 
 
 def _strip_think(text: str | None) -> str:
@@ -146,7 +149,13 @@ def generate(
                 "text": chunk.get("text", ""),
             }
             for chunk in chunks
-        ],
+        ]
+        + ([{
+            "entry_id": "graph-triples",
+            "section": "graph",
+            # RAGAS context metrics must see what the generator actually saw
+            "text": _triple_lines(triples),
+        }] if triples else []),
         "timings": {"llm_s": round(time.perf_counter() - started, 4)},
     }
 

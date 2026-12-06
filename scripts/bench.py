@@ -82,6 +82,9 @@ def stages(
             timings = {**retrieved.get("timings", {}), **generated.get("timings", {})}
             for stage, seconds in timings.items():
                 samples.setdefault(stage, []).append(float(seconds))
+            # E4 wants the retrieval pipeline separate from the LLM call
+            retrieval_only = sum(seconds for stage, seconds in timings.items() if stage != "llm_s")
+            samples.setdefault("retrieval_total_s", []).append(retrieval_only)
             samples.setdefault("total_s", []).append(sum(timings.values()))
         report[method] = {"errors": errors, "stages": {stage: _latency_ms(values)
                                                        for stage, values in samples.items()}}

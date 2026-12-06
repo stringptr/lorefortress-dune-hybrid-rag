@@ -97,6 +97,11 @@ def test_gold_contained_accepts_qualifiers_not_partials():
     assert evaluate.gold_contained("something else", "") is False
 
 
+def test_gold_contained_is_order_sensitive():
+    assert evaluate.gold_contained("His mentor was Vorian Atreides", "Vorian Atreides") is True
+    assert evaluate.gold_contained("Atreides Vorian was his mentor", "Vorian Atreides") is False
+
+
 def test_judge_auto_accepts_contained_gold_without_llm(monkeypatch):
     monkeypatch.setattr(evaluate.config, "RAGAS_JUDGE_MODEL", "judge-model")
     client = StubClient('{"correct": false}')

@@ -39,9 +39,12 @@ def test_build_context_appends_graph_triples():
 def test_generate_includes_triples_in_prompt():
     client = StubClient('{"answer": "B"}')
     triples = [{"subject": "A", "relation": "HAS_FATHER", "key": "Father", "target": "B"}]
-    generate.generate("q", chunks=CHUNKS[:1], mode="rag", client=client, triples=triples)
+    result = generate.generate("q", chunks=CHUNKS[:1], mode="rag", client=client, triples=triples)
     prompt = client.calls[0]["messages"][-1]["content"]
     assert "- A -[HAS_FATHER: Father]-> B" in prompt
+    # RAGAS consumes context_texts: the triples the generator saw must be in there
+    assert result["contexts"][-1]["entry_id"] == "graph-triples"
+    assert "- A -[HAS_FATHER: Father]-> B" in result["contexts"][-1]["text"]
 
 
 def test_answer_fetches_triples_when_enabled(monkeypatch):
