@@ -709,3 +709,22 @@ Semua klaim kritik-3 diverifikasi benar dengan pengukuran live (services lokal).
 - `scripts/llm.py`, `scripts/retrieval.py`, `scripts/bench.py`, `scripts/ragas_eval.py`
 - `tests/test_llm_schema.py`, `tests/test_retrieval.py`, `tests/test_bench.py`, `tests/test_evaluate.py`
 - `docs/PROJECT_OVERVIEW.md`, `docs/PROGRESS.md`, `results/*`, `.env.example`
+
+## 2026-12-06 - E2, E7, E9 dijalankan penuh; judge RAGAS diperbaiki
+
+**Commit:** 474384e, 5ae4b41, 453492b, bbe3c38
+
+**Deskripsi:**
+(1) E2/E9: `evaluate --method hybrid --generate --judge` penuh 94 query — retrieval hit@3 = 1.0 untuk hop 2-3 tapi judge accuracy 0.39/0.067/0.043 per hop (EM 0.170, F1 0.226, judge 0.202 overall): bottleneck ada di generator 1.5B, bukan retrieval. (2) Diagnosa RAGAS gagal total (NaN semua): RAGAS_JUDGE_MODEL=Qwen3.5-2B ternyata model rusak (gibberish repetitif bahkan via API natif, 81 dtk/call); judge 4B thinking sehat tapi OpenAI-route Ollama MENGABAIKAN think:false sehingga reasoning memakan token (300+ dtk/panggilan, LLMDidNotFinishException). Solusi: judge non-thinking Qwen2.5-3B-Instruct + RunConfig(timeout=600, max_retries=2, max_workers=2). Smoke lalu full RAGAS 94 sampel (1j45m): faithfulness 0.356, answer_relevancy 0.149, context_precision 0.221, context_recall 0.707 — context_recall validasi silang recall@10 (0.697), context_precision cermin precision@10 (0.225). (3) E9: `evaluate --mode closed-book` baru (skip retrieval, implies answers, output terpisah) — EM 0.0, F1 0.022, judge 0.0/94: tidak ada kontaminasi pengetahuan; seluruh akurasi jawaban berasal dari retrieval.
+
+**Catatan:**
+- Judge 3B kadang OUTPUT_PARSING_FAILURE (di-retry ragas) dan answer_relevancy hanya memperoleh 1 dari 3 generasi variasi — tulis sebagai keterbatasan judge kecil di laporan.
+- .env.example RAGAS_JUDGE_MODEL diubah ke Qwen2.5-3B-Instruct dengan komentar alasan; syarat gate "judge ≠ generator" tetap terpenuhi (3B ≠ 1.5B).
+
+**Hasil:**
+- 123 unit test lulus; results/ baru: hybrid.jsonl (generate+judge), ragas_hybrid_summary.json, hybrid_closed_book.jsonl+summary.
+
+**File yang diubah:**
+- `scripts/ragas_eval.py`, `scripts/evaluate.py`, `scripts/cli.py`, `.env.example`
+- `tests/test_evaluate.py`
+- `docs/PROJECT_OVERVIEW.md` (tabel status E), `docs/PROGRESS.md`, `results/*`

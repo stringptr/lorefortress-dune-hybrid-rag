@@ -226,14 +226,14 @@ Semua retriever mengembalikan peringkat **entry**, sehingga qrels entry-level di
 | Eksperimen | Status | Bukti / modul |
 |---|---|---|
 | E1 Vector vs Graph vs Hybrid (+ BM25) | terukur | `evaluate --method …`; hit@K, recall@K, precision@K, mrr@K (K=3/5/10) + mrr tak-dipotong, per hop; hasil di `results/*.summary.json` |
-| E2 Single vs Multi-hop | terukur (retrieval) | `generate` (RAG) + `evaluate --generate --judge`; ringkasan dipecah per `hops` |
-| E3 Graph traversal | terukur | `bench traverse --depth 1 2 3 --repeats N` (cold vs warm, p50/p95, satu driver) |
-| E4 End-to-end latency | terukur | `bench stages` — per tahap (`vector_s`, `graph_s`, `fusion_s`, `context_s`, `llm_s`) + `retrieval_total_s` |
-| E5 Pertumbuhan graph | terukur | `bench growth --subset 25 50 100 --relations both --yes` (query set tetap antar subset, snapshot `stats`) |
+| E2 Single vs Multi-hop | terukur | `evaluate --method hybrid --generate --judge` di `results/hybrid.summary.json`; per hop: hit@3 = 1.0 (hop 2–3), judge accuracy 0.39 → 0.067 → 0.043 |
+| E3 Graph traversal | terukur | `results/bench_traverse.json`: depth 1/2/3 = 58/67/1002 ms p50 (cold 149/67/1089), satu driver |
+| E4 End-to-end latency | terukur | `results/bench_stages.json` — per tahap (`vector_s`, `graph_s`, `fusion_s`, `context_s`, `llm_s`) + `retrieval_total_s` |
+| E5 Pertumbuhan graph | terukur | `results/bench_growth.json` — subset 25/50/100, query set tetap, mode=both, koleksi Qdrant per-signature |
 | E6 Ekstraksi P/R | menunggu anotasi | `enrich` penuh 433 halaman (cache 7B); sheet `gold/extraction/gold.csv` → `check-extraction` → `score-extraction` |
-| E7 RAGAS | siap | ragas 0.4.x terpasang; `hybridrag ragas --input results/<metode>.jsonl` (judge ≠ generator, `think:false`) |
+| E7 RAGAS | terukur | `results/ragas_hybrid_summary.json` (94 sampel, judge non-thinking Qwen2.5-3B): faithfulness 0.356, relevancy 0.149, context_precision 0.221, context_recall 0.707 |
 | E8 Ablasi | sebagian | weighted-RRF via `HYBRID_GRAPH_WEIGHT`; rerank on/off via `--rerank` |
-| E9 Closed-book | siap | `generate --mode closed-book` lalu `evaluate --generate --judge` |
+| E9 Closed-book | terukur | `results/hybrid_closed_book.summary.json`: EM 0.0, F1 0.022, judge 0.0 — tanpa retrieval model 1.5B tidak pernah benar (tidak ada kontaminasi pengetahuan) |
 
 ### Kontrol Metodologi
 
