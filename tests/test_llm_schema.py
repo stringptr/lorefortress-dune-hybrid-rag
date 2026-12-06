@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 
 from scripts import llm
@@ -162,3 +163,36 @@ def test_duplicate_triples_are_rejected_once_kept():
     valid, rejected = validate_relations(payload, BODY)
     assert len(valid) == 2
     assert [r["reason"] for r in rejected] == ["duplicate triple"]
+
+
+def _enrich_setup(tmp_path, monkeypatch, cached_model: str) -> list:
+    monkeypatch.setattr(llm.config, "LLM_CACHE", tmp_path / "llm")
+    monkeypatch.setattr(llm.config, "ENRICH_MODEL", "m2")
+    (tmp_path / "llm").mkdir()
+    (tmp_path / "llm" / "a.json").write_text(
+        json.dumps({"entry_id": "a", "model": cached_model, "relations": [], "rejected": []}),
+        encoding="utf-8",
+    )
+    calls: list = []
+    monkeypatch.setattr(llm, "extract_relations", lambda *a, **k: calls.append(1) or ({}, {}))
+    monkeypatch.setattr(llm, "OpenAI", lambda **kwargs: SimpleNamespace())
+    monkeypatch.setattr(llm, "load_entries", lambda limit=None: [
+        {"entry_id": "a", "title": "A", "url": "u", "body_text": "b"}
+    ])
+    return calls
+
+
+def test_enrich_cache_hit_skips_llm(tmp_path, monkeypatch):
+    calls = _enrich_setup(tmp_path, monkeypatch, cached_model="m2")
+    result = llm.enrich()
+    assert result["cached"] == 1 and result["processed"] == 0
+    assert calls == []  # a same-model cache hit must not call the LLM at all
+
+
+def test_enrich_reextracts_pages_cached_by_another_model(tmp_path, monkeypatch):
+    calls = _enrich_setup(tmp_path, monkeypatch, cached_model="m1")
+    result = llm.enrich()
+    assert result["cached"] == 0 and result["processed"] == 1 and len(calls) == 1
+    # the overwritten cache now carries the active model
+    page = json.loads((tmp_path / "llm" / "a.json").read_text(encoding="utf-8"))
+    assert page["model"] == "m2"

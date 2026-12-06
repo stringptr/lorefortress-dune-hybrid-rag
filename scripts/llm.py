@@ -169,14 +169,14 @@ def enrich(limit: int | None = None, force: bool = False) -> dict:
     for entry in tracker:
         path = config.LLM_CACHE / f"{entry['entry_id']}.json"
         if path.exists() and not force:
-            cached = json.loads(path.read_text(encoding="utf-8"))
-            if cached.get("model") == config.ENRICH_MODEL:
+            cached_page = json.loads(path.read_text(encoding="utf-8"))
+            if cached_page.get("model") == config.ENRICH_MODEL:
                 cached += 1
                 tracker.set_postfix(done=processed, cached=cached)
                 continue
             # a cache from another ENRICH_MODEL must not be reported as this model's output
             progress.log(
-                f"enrich: {entry['entry_id']} cached by {cached.get('model')!r} "
+                f"enrich: {entry['entry_id']} cached by {cached_page.get('model')!r} "
                 f"!= {config.ENRICH_MODEL!r}; re-extracting"
             )
 
