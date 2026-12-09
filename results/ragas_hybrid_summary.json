@@ -1,12 +1,18 @@
 {
-  "input": "results/hybrid.jsonl",
+  "input": "results/hybrid.generate.jsonl",
   "queries": 94,
   "judge": "hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF:Q4_K_M",
   "embedding": "nomic-embed-text",
   "metrics": {
-    "faithfulness": 0.3558,
-    "answer_relevancy": 0.149,
-    "context_precision": 0.2211,
+    "faithfulness": 0.3542,
+    "answer_relevancy": 0.1906,
+    "context_precision": 0.2147,
     "context_recall": 0.7069
+  },
+  "metric_n": {
+    "faithfulness": 52,
+    "answer_relevancy": 86,
+    "context_precision": 91,
+    "context_recall": 92
   }
 }

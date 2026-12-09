@@ -1,0 +1,18 @@
+{
+  "input": "results/graph.generate.jsonl",
+  "queries": 93,
+  "judge": "hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF:Q4_K_M",
+  "embedding": "nomic-embed-text",
+  "metrics": {
+    "faithfulness": 0.3521,
+    "answer_relevancy": 0.1584,
+    "context_precision": 0.1833,
+    "context_recall": 0.7124
+  },
+  "metric_n": {
+    "faithfulness": 49,
+    "answer_relevancy": 87,
+    "context_precision": 88,
+    "context_recall": 90
+  }
+}
