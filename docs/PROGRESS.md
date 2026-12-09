@@ -745,3 +745,23 @@ results/ diorganisir manual (tanpa ubah kode): folder E1_retrieval, E2_hops, E3_
 
 **File yang diubah:**
 - `results/E*/*`, `results/experiment_summary.md`, `docs/PROGRESS.md`
+
+## 2026-12-08 - 23:15 - Test alias skip saat korpus tidak tersedia
+
+**Commit:** (belum)
+
+**Deskripsi:**
+`test_committed_aliases_point_to_real_entries` sebelumnya memanggil `load_entries()` langsung, sehingga suite gagal di checkout bersih atau saat symlink `data/` tidak menunjuk ke korpus (`no parsed entries; run hybridrag parse first`). Fixture baru `corpus_entries` di `tests/conftest.py` memeriksa `data/parsed/entries.jsonl` lebih dulu dan memanggil `pytest.skip` dengan alasan yang jelas bila tidak ada. Test tetap memeriksa hal yang sama ketika korpus tersedia.
+
+**Catatan:**
+- Fixture dipusatkan di `conftest.py` supaya test lain yang butuh korpus bisa memakainya tanpa menduplikasi cek path.
+- Skip, bukan gagal, karena `data/` memang gitignored dan korpus tidak ikut repo.
+- Logika assertion tidak berubah: setiap nilai di `gold/aliases.json` harus menunjuk entry_id yang ada.
+
+**Hasil:**
+- `uv run pytest`: 145 lulus, 6 skip (5 integrasi Neo4j/Qdrant + 1 korpus), 0 gagal.
+- Alasan skip tercetak saat `-rs`: `no parsed corpus at .../data/parsed/entries.jsonl; run hybridrag parse first`.
+
+**File yang diubah:**
+- `tests/conftest.py` (baru), `tests/test_relations.py`
+- `docs/PROGRESS.md`

@@ -60,10 +60,8 @@ def test_manual_aliases_extend_index():
     }
 
 
-def test_committed_aliases_point_to_real_entries():
-    from scripts.parse import load_entries
-
+def test_committed_aliases_point_to_real_entries(corpus_entries):
     aliases = relations.load_aliases()
     assert aliases, "gold/aliases.json should not be empty"
-    known = {e["entry_id"] for e in load_entries()}
+    known = {e["entry_id"] for e in corpus_entries}
     assert set(aliases.values()) <= known
