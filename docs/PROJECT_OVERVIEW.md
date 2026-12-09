@@ -225,7 +225,7 @@ Semua retriever mengembalikan peringkat **entry**, sehingga qrels entry-level di
 
 | Eksperimen | Status | Bukti / modul |
 |---|---|---|
-| E1 Vector vs Graph vs Hybrid (+ BM25) | terukur | `evaluate --method …`; hit@K, recall@K, precision@K, mrr@K (K=3/5/10) + mrr tak-dipotong, per hop; hasil di `results/*.summary.json` |
+| E1 Vector vs Graph vs Hybrid (+ BM25) | terukur | `evaluate --method …`; hit@K, recall@K, precision@K, mrr@K (K=3/5/10) + mrr tak-dipotong, per hop; hasil di `results/*.summary.json`; CI 95% + Wilcoxon Holm di `results/significance.md` |
 | E2 Single vs Multi-hop | terukur | `evaluate --method hybrid --generate --judge` di `results/hybrid.summary.json`; per hop: hit@3 = 1.0 (hop 2–3), judge accuracy 0.39 → 0.067 → 0.043 |
 | E3 Graph traversal | terukur | `results/bench_traverse.json`: depth 1/2/3 = 58/67/1002 ms p50 (cold 149/67/1089), satu driver |
 | E4 End-to-end latency | terukur | `results/bench_stages.json` — per tahap (`vector_s`, `graph_s`, `fusion_s`, `context_s`, `llm_s`) + `retrieval_total_s` |
@@ -239,7 +239,7 @@ Semua retriever mengembalikan peringkat **entry**, sehingga qrels entry-level di
 
 - Embedding, LLM generator, prompt, suhu, dan hardware **dijaga tetap** antar kondisi.
 - Latensi: warm-up dulu, ulang ≥10 kali, laporkan median dan p95, catat spesifikasi mesin.
-- Signifikansi statistik: bootstrap CI 95% dan uji berpasangan (Wilcoxon) antar metode.
+- Signifikansi statistik: bootstrap CI 95% dan uji berpasangan (Wilcoxon) antar metode — lihat `hybridrag significance` dan `results/significance.md`.
 - Seed acak dan versi model/library dicatat untuk reprodusibilitas.
 - Judge RAGAS memakai model berbeda dari generator, dan sampel dicek manual untuk validasi.
 
