@@ -42,12 +42,12 @@
       },
       "qdrant_points": 501,
       "bytes": {
-        "neo4j_database": 8892416,
+        "neo4j_database": 10981376,
         "neo4j_logical": 527093,
         "neo4j_transactions": 538968064,
         "qdrant_segments": 2252800,
         "qdrant_wal": 2330624,
-        "qdrant_store_all_cached": 122159104,
+        "qdrant_store_all_cached": 79626240,
         "parsed": 6650665
       },
       "load": {
@@ -58,15 +58,15 @@
       "embed": 501,
       "latency": {
         "graph": {
-          "n": 31,
-          "p50_ms": 3.8,
-          "p95_ms": 7.1,
+          "n": 67,
+          "p50_ms": 5.0,
+          "p95_ms": 7.7,
           "errors": 0
         },
         "hybrid": {
-          "n": 31,
-          "p50_ms": 33.4,
-          "p95_ms": 38.7,
+          "n": 67,
+          "p50_ms": 72.7,
+          "p95_ms": 93.0,
           "errors": 0
         }
       }
@@ -113,12 +113,12 @@
       },
       "qdrant_points": 1285,
       "bytes": {
-        "neo4j_database": 9015296,
+        "neo4j_database": 11104256,
         "neo4j_logical": 634647,
         "neo4j_transactions": 538968064,
-        "qdrant_segments": 5259264,
+        "qdrant_segments": 5218304,
         "qdrant_wal": 5971968,
-        "qdrant_store_all_cached": 122159104,
+        "qdrant_store_all_cached": 79626240,
         "parsed": 6650665
       },
       "load": {
@@ -129,15 +129,15 @@
       "embed": 1285,
       "latency": {
         "graph": {
-          "n": 31,
-          "p50_ms": 5.1,
-          "p95_ms": 9.0,
+          "n": 67,
+          "p50_ms": 6.3,
+          "p95_ms": 9.6,
           "errors": 0
         },
         "hybrid": {
-          "n": 31,
-          "p50_ms": 35.4,
-          "p95_ms": 47.4,
+          "n": 67,
+          "p50_ms": 68.3,
+          "p95_ms": 80.1,
           "errors": 0
         }
       }
@@ -184,12 +184,12 @@
       },
       "qdrant_points": 2497,
       "bytes": {
-        "neo4j_database": 9175040,
+        "neo4j_database": 11268096,
         "neo4j_logical": 864614,
         "neo4j_transactions": 538968064,
-        "qdrant_segments": 9928704,
+        "qdrant_segments": 9854976,
         "qdrant_wal": 11608064,
-        "qdrant_store_all_cached": 122159104,
+        "qdrant_store_all_cached": 79626240,
         "parsed": 6650665
       },
       "load": {
@@ -200,15 +200,15 @@
       "embed": 2497,
       "latency": {
         "graph": {
-          "n": 31,
-          "p50_ms": 7.7,
-          "p95_ms": 19.3,
+          "n": 67,
+          "p50_ms": 11.5,
+          "p95_ms": 23.0,
           "errors": 0
         },
         "hybrid": {
-          "n": 31,
-          "p50_ms": 39.5,
-          "p95_ms": 47.5,
+          "n": 67,
+          "p50_ms": 73.7,
+          "p95_ms": 88.6,
           "errors": 0
         }
       }
@@ -255,12 +255,12 @@
       },
       "qdrant_points": 4930,
       "bytes": {
-        "neo4j_database": 9428992,
+        "neo4j_database": 11517952,
         "neo4j_logical": 1472346,
         "neo4j_transactions": 538968064,
-        "qdrant_segments": 19320832,
+        "qdrant_segments": 19206144,
         "qdrant_wal": 23076864,
-        "qdrant_store_all_cached": 122159104,
+        "qdrant_store_all_cached": 79626240,
         "parsed": 6650665
       },
       "load": {
@@ -271,15 +271,15 @@
       "embed": 4930,
       "latency": {
         "graph": {
-          "n": 31,
-          "p50_ms": 42.0,
-          "p95_ms": 65.4,
+          "n": 67,
+          "p50_ms": 66.0,
+          "p95_ms": 87.3,
           "errors": 0
         },
         "hybrid": {
-          "n": 31,
-          "p50_ms": 93.2,
-          "p95_ms": 144.8,
+          "n": 67,
+          "p50_ms": 127.9,
+          "p95_ms": 160.3,
           "errors": 0
         }
       }
