@@ -225,11 +225,11 @@ Semua retriever mengembalikan peringkat **entry**, sehingga qrels entry-level di
 
 | Eksperimen | Status | Bukti / modul |
 |---|---|---|
-| E1 Vector vs Graph vs Hybrid (+ BM25) | terukur | `evaluate --method …`; hit@K, recall@K, precision@K, mrr@K (K=3/5/10) + mrr tak-dipotong, per hop; hasil di `results/*.summary.json` |
+| E1 Vector vs Graph vs Hybrid (+ BM25) | terukur | `evaluate --method …`; hit@K, recall@K, precision@K, mrr@K (K=3/5/10) + mrr tak-dipotong, per hop; hasil di `results/*.summary.json`; CI 95% + Wilcoxon Holm: hybrid Recall@10 0,700 mengalahkan graph 0,605 dan vector 0,528, tetapi MRR seri dengan BM25 (0,855) dan graph (0,826) |
 | E2 Single vs Multi-hop | terukur | `evaluate --method hybrid --generate --judge` di `results/hybrid.summary.json`; per hop: hit@3 = 1.0 (hop 2–3), judge accuracy 0.39 → 0.067 → 0.043 |
 | E3 Graph traversal | terukur | `results/bench_traverse.json`: depth 1/2/3 = 58/67/1002 ms p50 (cold 149/67/1089), satu driver |
 | E4 End-to-end latency | terukur | `results/bench_stages.json` — per tahap (`vector_s`, `graph_s`, `fusion_s`, `context_s`, `llm_s`) + `retrieval_total_s` |
-| E5 Pertumbuhan graph | terukur | `results/bench_growth.json` — subset 25/50/100, query set tetap, mode=both, koleksi Qdrant per-signature |
+| E5 Pertumbuhan graph | terukur | `results/bench_growth.json` — subset 10/25/50/100, query set tetap (n=31 per subset, warm-up), mode=both; storage payload logis Neo4j 515→1.438 KB dan segmen Qdrant 2,15→18,43 MB; graf p50 3,8→42,0 ms, hybrid 33,4→93,2 ms |
 | E6 Ekstraksi P/R | menunggu anotasi | `enrich` penuh 433 halaman (cache 7B); sheet `gold/extraction/gold.csv` → `check-extraction` → `score-extraction` |
 | E7 RAGAS | terukur | `results/ragas_hybrid_summary.json` (94 sampel, judge non-thinking Qwen2.5-3B): faithfulness 0.356, relevancy 0.149, context_precision 0.221, context_recall 0.707 |
 | E8 Ablasi | sebagian | weighted-RRF via `HYBRID_GRAPH_WEIGHT`; rerank on/off via `--rerank` |

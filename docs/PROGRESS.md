@@ -765,3 +765,37 @@ results/ diorganisir manual (tanpa ubah kode): folder E1_retrieval, E2_hops, E3_
 **File yang diubah:**
 - `tests/conftest.py` (baru), `tests/test_relations.py`
 - `docs/PROGRESS.md`
+
+## 2026-12-09 - 18:03 - E5 diulang: subset 10/25/50/100, storage terpakai, 31 sampel
+
+**Commit:** (belum)
+
+**Deskripsi:**
+`bench growth` dijalankan ulang dengan empat subset, sampel latensi yang cukup, dan cara ukur storage yang benar. Perubahan kode: `stats._disk_size` memakai blok disk (`st_blocks`) bukan ukuran semu, `stats._neo4j_logical_bytes` menjumlahkan payload logis node dan relasi, `bench._growth_latency` melakukan warm-up sekali per metode, dan `bench.growth` memakai 40 gold query (31 valid di subset terkecil) dengan opsi `--latency-queries`.
+
+**Catatan:**
+- Angka storage lama menyesatkan: 544,9 MB "Neo4j" ternyata 514 MB log transaksi dan hanya 4,8 MB data; 482 MB "Qdrant" adalah ukuran semu sparse, pemakaian disk 41 MB dengan segmen 19 MB.
+- File store Neo4j tidak menyusut saat node dihapus, jadi subset kecil mewarisi high-water run sebelumnya. Karena itu ukuran yang dipakai adalah payload logis (label, key, value, tipe relasi); ukuran file database dilaporkan sebagai referensi saja.
+- Qdrant memakai ukuran segmen koleksi aktif. WAL dan total seluruh koleksi cached dicatat terpisah karena total itu konstan setelah keempat koleksi ada.
+- Entity turun 855 ke 613 sementara Entry naik 43 ke 433. Penjelasan paling masuk akal: makin banyak judul tersedia, makin banyak nilai kartu ter-resolve menjadi edge antarentri, sehingga node Entity bebas berkurang. Ini belum diverifikasi dengan hitungan nilai yang gagal resolve.
+- Lonjakan latensi dari subset 50% ke 100% bersifat superlinear (graf 7,7 ke 42,0 ms p50). Kandidat penyebabnya kepadatan relasi dan supernode, belum didiagnosis.
+- Rerun hanya butuh 20 detik karena koleksi Qdrant per signature sudah ter-cache; run pertama yang membangun semuanya memakan lebih dari 25 menit.
+
+**Hasil:**
+| Subset | Entri | Chunk | Neo4j logis | Qdrant segmen | Graf p50/p95 | Hybrid p50/p95 |
+|---|---|---|---|---|---|---|
+| 10% | 43 | 501 | 515 KB | 2,15 MB | 3,8/7,1 ms | 33,4/38,7 ms |
+| 25% | 108 | 1.285 | 620 KB | 5,02 MB | 5,1/9,0 ms | 35,4/47,4 ms |
+| 50% | 216 | 2.497 | 844 KB | 9,47 MB | 7,7/19,3 ms | 39,5/47,5 ms |
+| 100% | 433 | 4.930 | 1.438 KB | 18,43 MB | 42,0/65,4 ms | 93,2/144,8 ms |
+
+- n = 31 per subset per metode, 0 error.
+- Node total 1.122 ke 2.480, edge 2.273 ke 17.860.
+- Storage Qdrant naik hampir linear dengan jumlah chunk; payload Neo4j naik 2,8 kali untuk korpus 10 kali lebih besar.
+- Unit test: 125 lulus.
+
+**File yang diubah:**
+- `scripts/stats.py`, `scripts/bench.py`, `scripts/cli.py`
+- `tests/test_stats.py` (baru)
+- `results/bench_growth.json`
+- `docs/PROGRESS.md`
