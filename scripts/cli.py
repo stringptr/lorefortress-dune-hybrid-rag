@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 
-from . import bench, evaluate, generate, gold, graph, llm, parse, progress, ragas_eval, retrieval, scrape, stats, vector
+from . import bench, evaluate, generate, gold, graph, llm, parse, progress, ragas_eval, retrieval, scrape, significance, stats, vector
 from .query import ask, verify
 
 
@@ -118,6 +118,15 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("verify", help="run the canned end-to-end checks", parents=[common])
     sub.add_parser("compare", help="side-by-side table of results/*.summary.json", parents=[common])
 
+    sig_p = sub.add_parser("significance", help="bootstrap CI and paired Wilcoxon over results/*.jsonl",
+                           parents=[common])
+    sig_p.add_argument("--results", default=None, help="results directory")
+    sig_p.add_argument("--methods", nargs="+", default=list(significance.DEFAULT_METHODS))
+    sig_p.add_argument("--metrics", nargs="+", default=list(significance.DEFAULT_METRICS))
+    sig_p.add_argument("--bootstrap", type=int, default=10_000)
+    sig_p.add_argument("--seed", type=int, default=42)
+    sig_p.add_argument("--output", default=None, help="results file name (default significance.json)")
+
     ragas_p = sub.add_parser("ragas", help="RAGAS scores over an evaluate results jsonl (E7)",
                              parents=[common])
     ragas_p.add_argument("--input", default="results/hybrid.jsonl")
@@ -223,6 +232,16 @@ def main(argv: list[str] | None = None) -> None:
         _print(stats.stats())
     elif args.command == "compare":
         _print(evaluate.compare_results())
+    elif args.command == "significance":
+        _print(significance.run(
+            results_dir=args.results,
+            methods=tuple(args.methods),
+            metrics=tuple(args.metrics),
+            iterations=args.bootstrap,
+            seed=args.seed,
+            output=args.output,
+            quiet=args.quiet,
+        ))
     elif args.command == "ragas":
         _print(ragas_eval.run_ragas(args.input, limit=args.limit, output=args.output))
     elif args.command == "verify":

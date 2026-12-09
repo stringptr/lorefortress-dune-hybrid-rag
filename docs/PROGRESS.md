@@ -746,6 +746,32 @@ results/ diorganisir manual (tanpa ubah kode): folder E1_retrieval, E2_hops, E3_
 **File yang diubah:**
 - `results/E*/*`, `results/experiment_summary.md`, `docs/PROGRESS.md`
 
+## 2026-12-08 - 22:57 - Signifikansi statistik E1: bootstrap CI dan Wilcoxon
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Menutup janji metodologi "bootstrap CI 95% dan uji berpasangan (Wilcoxon) antar metode" yang sebelumnya belum ada di kode. `scripts/significance.py` membaca `results/<method>.jsonl` yang sudah ada, memasangkan query berdasarkan `qid`, lalu menghitung mean dengan CI bootstrap persentil 10.000 resample, selisih berpasangan antar metode (CI bootstrap untuk selisih), Wilcoxon signed-rank dua sisi, rank-biserial effect size, dan koreksi Holm dalam tiap kelompok (scope × metrik). Perintah baru: `hybridrag significance`.
+
+**Catatan:**
+- Tidak ada retrieval atau LLM yang dijalankan; seluruh angka berasal dari artefak 94 query yang sudah ada, jadi aman dijalankan tanpa Neo4j, Qdrant, dan korpus.
+- Resample memakai seed 42 dan indeks yang sama untuk kedua metode, sehingga CI selisih benar-benar berpasangan.
+- Holm dihitung per metrik dan per scope (6 perbandingan), bukan global, agar tidak terlalu konservatif.
+- Nilai nol dibuang pada Wilcoxon (zero_method wilcox), konsisten dengan uji peringkat standar; jumlah sampel nonzero dilaporkan per pasangan.
+
+**Hasil:**
+- 144 pasangan diuji (4 metode × 6 metrik × 4 scope); 69 signifikan setelah Holm.
+- Recall@10: hybrid 0,700 [0,637; 0,762] mengalahkan graph 0,605 (selisih +0,095, p = 0,0005) dan vector 0,528 (+0,172, p = 2,2e-06).
+- MRR@10: hybrid 0,854 dan graph 0,826 tidak berbeda signifikan (p = 0,50); BM25 0,855 juga setara hybrid (p = 0,92). Keunggulan hybrid atas graph hanya pada recall, bukan pada peringkat.
+- Per hop: pada hop 1 hybrid > graph di MRR (+0,107, p = 0,018); pada hop 2 dan 3 vector kalah dari hybrid (selisih MRR 0,265 dan 0,345, p = 0,025 dan 0,012).
+- Unit test: 5 test baru lulus.
+
+**File yang diubah:**
+- `scripts/significance.py` (baru), `scripts/cli.py`
+- `tests/test_significance.py` (baru)
+- `results/significance.json`, `results/significance.md` (baru)
+- `docs/PROGRESS.md`
+
 ## 2026-12-08 - 23:15 - Test alias skip saat korpus tidak tersedia
 
 **Commit:** (belum)

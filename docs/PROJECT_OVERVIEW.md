@@ -239,7 +239,7 @@ Semua retriever mengembalikan peringkat **entry**, sehingga qrels entry-level di
 
 - Embedding, LLM generator, prompt, suhu, dan hardware **dijaga tetap** antar kondisi.
 - Latensi: warm-up dulu, ulang ≥10 kali, laporkan median dan p95, catat spesifikasi mesin.
-- Signifikansi statistik: bootstrap CI 95% dan uji berpasangan (Wilcoxon) antar metode.
+- Signifikansi statistik: bootstrap CI 95% dan uji berpasangan (Wilcoxon) antar metode — lihat `hybridrag significance` dan `results/significance.md`.
 - Seed acak dan versi model/library dicatat untuk reprodusibilitas.
 - Judge RAGAS memakai model berbeda dari generator, dan sampel dicek manual untuk validasi.
 
