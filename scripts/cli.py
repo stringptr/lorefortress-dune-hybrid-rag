@@ -106,6 +106,8 @@ def main(argv: list[str] | None = None) -> None:
                                     parents=[common])
     growth_p.add_argument("--subset", type=int, nargs="+", default=[25, 50, 100])
     growth_p.add_argument("--relations", choices=["structured", "llm", "both"], default="structured")
+    growth_p.add_argument("--latency-queries", type=int, default=40,
+                          help="gold questions used for the latency slice (default 40)")
     growth_p.add_argument("--yes", action="store_true", help="confirm the rebuild")
 
     sub.add_parser("embed-list", help="list cached Qdrant collections and the active one", parents=[common])
@@ -267,7 +269,7 @@ def _run_bench(args) -> dict:
     if args.bench_command == "growth":
         if not args.yes:
             raise SystemExit("bench growth rebuilds Neo4j and Qdrant; re-run with --yes")
-        report = bench.growth(tuple(args.subset), args.relations)
+        report = bench.growth(tuple(args.subset), args.relations, args.latency_queries)
         return {**report, "output": bench.save(report, "bench_growth.json")}
     raise SystemExit(f"unknown bench step: {args.bench_command}")
 

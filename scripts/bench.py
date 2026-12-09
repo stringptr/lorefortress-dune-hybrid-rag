@@ -114,6 +114,15 @@ def _growth_latency(entries, queries, bm25) -> dict:
         return {"note": "no usable queries; latency skipped"}
     report: dict = {}
     for method in ("graph", "hybrid"):
+        # Warm the driver and retrieval path once, then discard it: without this the
+        # first sample absorbs cold-start cost and inflates p95 on small subsets.
+        try:
+            retrieval.retrieve(
+                queries[0]["question"], method=method, top_k=10, depth=2,
+                entries=entries, bm25=bm25,
+            )
+        except Exception:
+            pass
         samples: list[float] = []
         errors = 0
         for row in queries:
@@ -130,15 +139,19 @@ def _growth_latency(entries, queries, bm25) -> dict:
         report[method] = {**_latency_ms(samples), "errors": errors}
     return report
 
-def growth(subsets: tuple[int, ...] = (25, 50, 100), mode: str = "structured") -> dict:
+def growth(subsets: tuple[int, ...] = (25, 50, 100), mode: str = "structured",
+           latency_queries: int = 40) -> dict:
     """E5: rebuild graph and vectors per corpus subset, recording size and counts.
 
     Destructive: replaces the loaded graph and Qdrant collection at every step.
+    `latency_queries` gold questions are filtered to those whose seeds exist in the
+    smallest subset, so every subset measures the same query set and each one yields
+    well above the 10-sample minimum the methodology promises.
     """
     all_entries = load_entries()
     queries: list[dict] = []
     try:
-        queries = evaluate.read_queries(limit=5)
+        queries = evaluate.read_queries(limit=latency_queries)
     except SystemExit:
         pass
     # One fixed query set for every subset: filtering per subset would change the
@@ -167,11 +180,14 @@ def growth(subsets: tuple[int, ...] = (25, 50, 100), mode: str = "structured") -
                 "edges": snapshot["edges"],
                 "qdrant_points": snapshot["qdrant_points"],
                 "bytes": {
-                    # neo4j volume is preallocated (~constant); qdrant active dir is the
-                    # honest per-subset storage, the full volumes total is kept for reference
-                    "neo4j": snapshot["neo4j_store_bytes"],
-                    "qdrant_active": snapshot["qdrant_active_bytes"],
-                    "qdrant_volumes_total": snapshot["qdrant_store_bytes"],
+                    # On-disk blocks, not apparent size: WAL and transaction files are
+                    # sparse and preallocated, so st_size stays flat while data grows.
+                    "neo4j_database": snapshot["neo4j_store_bytes"],
+                    "neo4j_logical": snapshot["neo4j_logical_bytes"],
+                    "neo4j_transactions": snapshot["neo4j_tx_bytes"],
+                    "qdrant_segments": snapshot["qdrant_active_bytes"],
+                    "qdrant_wal": snapshot["qdrant_wal_bytes"],
+                    "qdrant_store_all_cached": snapshot["qdrant_store_bytes"],
                     "parsed": snapshot["bytes"]["parsed"],
                 },
                 "load": {

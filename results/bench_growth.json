@@ -1,6 +1,77 @@
 {
   "subsets": [
     {
+      "percent": 10,
+      "entries": 43,
+      "collection": "chunks-00179209",
+      "nodes": {
+        "Author": 9,
+        "Category": 20,
+        "Entity": 855,
+        "Entry": 43,
+        "Fact": 163,
+        "Source": 32
+      },
+      "edges": {
+        "ALIAS_OF": 9,
+        "ALLY_OF": 4,
+        "CHILD_OF": 24,
+        "CITES": 147,
+        "FOUNDED": 14,
+        "HAS_ENEMY": 42,
+        "HAS_FACT": 167,
+        "HAS_FATHER": 208,
+        "HAS_GRANDFATHER": 24,
+        "HAS_GRANDMOTHER": 29,
+        "HAS_MENTOR": 405,
+        "HAS_MOTHER": 104,
+        "HAS_SPECIES": 272,
+        "IN_CATEGORY": 83,
+        "KILLED_BY": 64,
+        "LED": 11,
+        "LOCATED_IN": 66,
+        "MEMBER_OF_HOUSE": 29,
+        "MENTIONS": 131,
+        "OCCURRED_AT": 64,
+        "PARTICIPATED_IN": 52,
+        "PART_OF_SYSTEM": 29,
+        "RELATED_TO": 173,
+        "RULED": 72,
+        "SIBLING_OF": 7,
+        "WRITTEN_BY": 43
+      },
+      "qdrant_points": 501,
+      "bytes": {
+        "neo4j_database": 8892416,
+        "neo4j_logical": 527093,
+        "neo4j_transactions": 538968064,
+        "qdrant_segments": 2252800,
+        "qdrant_wal": 2330624,
+        "qdrant_store_all_cached": 122159104,
+        "parsed": 6650665
+      },
+      "load": {
+        "entries": 43,
+        "semantic_edges": 1936,
+        "mode": "both"
+      },
+      "embed": 501,
+      "latency": {
+        "graph": {
+          "n": 31,
+          "p50_ms": 3.8,
+          "p95_ms": 7.1,
+          "errors": 0
+        },
+        "hybrid": {
+          "n": 31,
+          "p50_ms": 33.4,
+          "p95_ms": 38.7,
+          "errors": 0
+        }
+      }
+    },
+    {
       "percent": 25,
       "entries": 108,
       "collection": "chunks-1c4fc3d2",
@@ -42,9 +113,12 @@
       },
       "qdrant_points": 1285,
       "bytes": {
-        "neo4j": 544922691,
-        "qdrant_active": 482571407,
-        "qdrant_volumes_total": 1447855448,
+        "neo4j_database": 9015296,
+        "neo4j_logical": 634647,
+        "neo4j_transactions": 538968064,
+        "qdrant_segments": 5259264,
+        "qdrant_wal": 5971968,
+        "qdrant_store_all_cached": 122159104,
         "parsed": 6650665
       },
       "load": {
@@ -55,15 +129,15 @@
       "embed": 1285,
       "latency": {
         "graph": {
-          "n": 4,
-          "p50_ms": 14.1,
-          "p95_ms": 90.4,
+          "n": 31,
+          "p50_ms": 5.1,
+          "p95_ms": 9.0,
           "errors": 0
         },
         "hybrid": {
-          "n": 4,
-          "p50_ms": 64.5,
-          "p95_ms": 531.3,
+          "n": 31,
+          "p50_ms": 35.4,
+          "p95_ms": 47.4,
           "errors": 0
         }
       }
@@ -110,9 +184,12 @@
       },
       "qdrant_points": 2497,
       "bytes": {
-        "neo4j": 545084736,
-        "qdrant_active": 482606563,
-        "qdrant_volumes_total": 1447855448,
+        "neo4j_database": 9175040,
+        "neo4j_logical": 864614,
+        "neo4j_transactions": 538968064,
+        "qdrant_segments": 9928704,
+        "qdrant_wal": 11608064,
+        "qdrant_store_all_cached": 122159104,
         "parsed": 6650665
       },
       "load": {
@@ -123,15 +200,15 @@
       "embed": 2497,
       "latency": {
         "graph": {
-          "n": 4,
-          "p50_ms": 12.7,
-          "p95_ms": 27.4,
+          "n": 31,
+          "p50_ms": 7.7,
+          "p95_ms": 19.3,
           "errors": 0
         },
         "hybrid": {
-          "n": 4,
-          "p50_ms": 67.5,
-          "p95_ms": 93.2,
+          "n": 31,
+          "p50_ms": 39.5,
+          "p95_ms": 47.5,
           "errors": 0
         }
       }
@@ -178,9 +255,12 @@
       },
       "qdrant_points": 4930,
       "bytes": {
-        "neo4j": 545337023,
-        "qdrant_active": 482677121,
-        "qdrant_volumes_total": 1447855448,
+        "neo4j_database": 9428992,
+        "neo4j_logical": 1472346,
+        "neo4j_transactions": 538968064,
+        "qdrant_segments": 19320832,
+        "qdrant_wal": 23076864,
+        "qdrant_store_all_cached": 122159104,
         "parsed": 6650665
       },
       "load": {
@@ -191,15 +271,15 @@
       "embed": 4930,
       "latency": {
         "graph": {
-          "n": 4,
-          "p50_ms": 70.8,
-          "p95_ms": 83.8,
+          "n": 31,
+          "p50_ms": 42.0,
+          "p95_ms": 65.4,
           "errors": 0
         },
         "hybrid": {
-          "n": 4,
-          "p50_ms": 132.8,
-          "p95_ms": 176.9,
+          "n": 31,
+          "p50_ms": 93.2,
+          "p95_ms": 144.8,
           "errors": 0
         }
       }
