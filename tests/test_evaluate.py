@@ -236,3 +236,23 @@ def test_ragas_scores_fail_loudly_when_a_metric_is_missing():
     scores = ragas_eval._scores(full)
     assert scores["faithfulness"] == 0.75
     assert len(scores) == 4
+
+
+def test_ragas_metric_counts_expose_failed_cells():
+    import math
+
+    import pandas as pd
+
+    from scripts import ragas_eval
+
+    nan = float("nan")
+    frame = pd.DataFrame([
+        {"faithfulness": 0.5, "answer_relevancy": nan, "context_precision": 1.0, "context_recall": 0.0},
+        {"faithfulness": nan, "answer_relevancy": nan, "context_precision": 1.0, "context_recall": 0.0},
+    ])
+    counts = ragas_eval._metric_counts(frame)
+    assert counts == {
+        "faithfulness": 1, "answer_relevancy": 0, "context_precision": 2, "context_recall": 2
+    }
+    # a mean over the surviving cells must not be mistaken for a full-corpus score
+    assert not math.isnan(ragas_eval._scores(frame)["context_recall"])

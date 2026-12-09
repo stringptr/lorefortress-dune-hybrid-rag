@@ -36,11 +36,20 @@ def _scores(frame) -> dict:
     """Mean per metric; fail loudly when ragas silently produced fewer than all four."""
     missing = [metric for metric in METRICS if metric not in frame.columns]
     if missing:
-        raise SystemExit(f"ragas produced no score for: {', '.join(missing)}; check judge output")
+        raise SystemExit(
+            f"ragas produced no score for: {', '.join(missing)}; check judge output"
+        )
     return {metric: round(float(frame[metric].mean()), 4) for metric in METRICS}
 
 
-def run_ragas(input_path: str, limit: int | None = None, output: str | None = None) -> dict:
+def _metric_counts(frame) -> dict:
+    """Cells per metric that actually scored; ragas leaves failed jobs NaN."""
+    return {metric: int(frame[metric].notna().sum()) for metric in METRICS}
+
+
+def run_ragas(
+    input_path: str, limit: int | None = None, output: str | None = None
+) -> dict:
     from pathlib import Path
 
     from langchain_ollama import OllamaEmbeddings
@@ -61,7 +70,9 @@ def run_ragas(input_path: str, limit: int | None = None, output: str | None = No
         raise SystemExit("RAGAS_JUDGE_MODEL must differ from GENERATE_MODEL")
     rows = load_rows(input_path, limit)
     if not rows:
-        raise SystemExit(f"no usable rows in {input_path}; run `evaluate --generate` first")
+        raise SystemExit(
+            f"no usable rows in {input_path}; run `evaluate --generate` first"
+        )
 
     progress.log(f"ragas: {len(rows)} rows, judge={config.RAGAS_JUDGE_MODEL}")
     judge_kwargs = dict(
@@ -79,7 +90,9 @@ def run_ragas(input_path: str, limit: int | None = None, output: str | None = No
         judge_llm = ChatOpenAI(**judge_kwargs)
     judge = LangchainLLMWrapper(judge_llm)
     embeddings = LangchainEmbeddingsWrapper(
-        OllamaEmbeddings(model=config.RAGAS_EMBED_MODEL, base_url=config.OLLAMA_BASE_URL)
+        OllamaEmbeddings(
+            model=config.RAGAS_EMBED_MODEL, base_url=config.OLLAMA_BASE_URL
+        )
     )
     result = evaluate(
         dataset=EvaluationDataset(samples=build_samples(rows)),
@@ -89,7 +102,7 @@ def run_ragas(input_path: str, limit: int | None = None, output: str | None = No
         show_progress=True,
         # the judge still runs its thinking phase even with think:false, so each
         # call can take minutes; 16 default workers only queue timeouts behind it
-        run_config=RunConfig(timeout=600, max_retries=2, max_workers=2),
+        run_config=RunConfig(timeout=600, max_retries=4, max_workers=2),
     )
 
     frame = result.to_pandas()
@@ -100,6 +113,8 @@ def run_ragas(input_path: str, limit: int | None = None, output: str | None = No
         "judge": config.RAGAS_JUDGE_MODEL,
         "embedding": config.RAGAS_EMBED_MODEL,
         "metrics": scores,
+        # means skip NaN, so a metric scored from few cells looks deceptively solid
+        "metric_n": _metric_counts(frame),
     }
     stem = Path(input_path).stem
     path = config.RESULTS / (output or f"ragas_{stem}_summary.json")
