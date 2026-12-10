@@ -76,11 +76,14 @@ def test_traverse_reports_unreachable_graph(monkeypatch):
 def test_stages_aggregates_timings(monkeypatch):
     monkeypatch.setattr(bench.evaluate, "read_queries", lambda limit: [{"question": "Who rules Arrakis?"}])
     monkeypatch.setattr(bench, "load_entries", lambda: [])
+    calls = {"retrieve": 0, "answer": 0}
 
     def fake_retrieve(text, **kwargs):
+        calls["retrieve"] += 1
         return {"results": [{"entry_id": "arrakis"}], "timings": {"vector_s": 0.1, "fusion_s": 0.01}}
 
     def fake_answer(text, **kwargs):
+        calls["answer"] += 1
         return {"timings": {"llm_s": 0.5}}
 
     monkeypatch.setattr(bench.retrieval, "retrieve", fake_retrieve)
@@ -92,6 +95,8 @@ def test_stages_aggregates_timings(monkeypatch):
     assert stages["retrieval_total_s"]["p50_ms"] == 110.0
     assert stages["total_s"]["p50_ms"] == 610.0
     assert report["methods"]["hybrid"]["errors"] == 0
+    # warm-up: one discarded retrieve+generate before the measured loop
+    assert calls == {"retrieve": 2, "answer": 2}
 
 
 def test_growth_is_blocked_without_confirmation():

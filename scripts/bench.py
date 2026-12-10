@@ -123,6 +123,16 @@ def stages(
     queries = evaluate.read_queries(limit)
     entries = load_entries()
     bm25 = retrieval.BM25(entries)
+    # warm-up: one discarded retrieval+generation loads the embedding model, Qdrant,
+    # and the Ollama model, so measured samples reflect steady state, not a cold
+    # load landing entirely on the first method's first query (E4 fairness)
+    if queries:
+        warm = retrieval.retrieve(
+            queries[0]["question"], method="hybrid", top_k=10, depth=depth,
+            entries=entries, bm25=bm25,
+        )
+        generate.answer(queries[0]["question"], method="hybrid", retrieved=warm)
+        progress.log("bench stages: warm-up done")
     report: dict = {}
     for method in methods:
         samples: dict[str, list[float]] = {}
