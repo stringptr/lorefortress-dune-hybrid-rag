@@ -49,6 +49,8 @@ Bacaan: **retrieval menyelesaikan multi-hop** (target selalu ada di top-3 untuk 
 
 ## E3 — Graph Traversal Latency (`bench traverse --depth 1 2 3 --repeats 5`)
 
+> **Pembaruan menunggu rerun** (commit `c263639`): E3 kini berjalan atas **set 10 query seed** (House Atreides, Arrakis, Paul Atreides, Bene Gesserit, Alia Atreides, Battle of Giedi Prime, Caladan, Abulurd Harkonnen, Rayna Butler, "Ghola atau Axlotl tank") dengan interleaving attempt-major dan breakdown `per_query` — tabel di bawah masih hasil satu query lama, akan diganti setelah rerun dengan services hidup.
+
 Bukti: `results/E3_traverse/bench_traverse.json` (Cypher-only, satu driver, query "House Atreides")
 
 | Depth | Cold | p50 | p95 |
