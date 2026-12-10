@@ -825,3 +825,35 @@ Menutup janji metodologi "bootstrap CI 95% dan uji berpasangan (Wilcoxon) antar 
 - `tests/test_stats.py` (baru)
 - `results/bench_growth.json`
 - `docs/PROGRESS.md`
+## 10-12-2026 - 14:31 - Anotasi gold ekstraksi E6 (62 halaman) dan skor baseline LLM
+
+**Commit:** (lihat commit extraction gold di repo log)
+
+**Deskripsi:**
+- Mengisi `gold/extraction/gold.csv` untuk 62 halaman stratified (karakter 20, Bene Gesserit 5, Fremen 6, event 8, planet 7, organisasi 5, teknologi/konsep 8, Great Houses 4, FAQ 4). Anotasi blind terhadap `data/llm/*.json`, hanya dari `data/parsed/entries.jsonl` (`body_text`), label terbatas pada 19 relasi skema LLM, evidence verbatim per baris.
+- Eksekusi paralel via 4 anotator dengan rubrik identik; duplikat halaman `bene-gesserit` (muncul di dua batch) di-dedup, versi batch 1 yang dipertahankan.
+- Memvalidasi `gold check-extraction` (ok: true, 502 baris, 62 entri) lalu menjalankan `gold score-extraction`.
+
+**Catatan:**
+- 502 baris gold: 326 relasi + 176 entitas.
+- Halaman FAQ dan teknologi memang tipis — 19 label skema tidak mencakup fakta "X dibuat/dipakai oleh Y", hal itu dicatat sebagai baris entity.
+- Scoring memakai exact-match triple ternormalisasi (lowercase, tanpa tanda baca); variasi nama ("Duke Leto" vs "Leto Atreides I") dihitung miss — sesuai desain E6 (variabel terkontrol).
+
+**Hasil (Qwen2.5-7B-Instruct Q4_K_M, 62 entri):**
+| Metric | Precision | Recall | F1 | TP | Pred | Gold |
+|---|---|---|---|---|---|---|
+| Relasi | 0.0804 | 0.0706 | 0.0752 | 23 | 286 | 326 |
+| Entitas | 0.4771 | 0.2704 | 0.3452 | 146 | 306 | 540 |
+
+- Relasi terbaik LLM: RULED (F1 0.41), OCCURRED_AT (0.27), HAS_ENEMY (0.20), PART_OF_SYSTEM (0.20).
+- LLM over-prediksi HAS_MENTOR (261 pred), HAS_SPECIES (182), PARTICIPATED_IN kurang (12 pred vs 183 gold), SIBLING_OF dan CHILD_OF 0 TP.
+- Contoh kegagalan: cache `baron-vladimir-harkonnen.json` berisi objek "not mentioned".
+
+**Temuan:**
+- Baseline E6 rendah (F1 relasi 0.075) terutama karena kualitas cache LLM 7B Q4, bukan bug scorer (dicek manual per halaman).
+- Kandidat perbaikan E6 lanjutan: prompt schema-guided/few-shot, model lebih besar, atau pemetaan alias nama pada scoring.
+
+**File yang diubah:**
+- `gold/extraction/gold.csv`
+- `results/extraction.summary.json`, `results/extraction.jsonl` (baru)
+- `docs/PROGRESS.md`
