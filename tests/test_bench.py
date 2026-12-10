@@ -19,13 +19,47 @@ def test_traverse_reports_cold_and_warm(monkeypatch):
     monkeypatch.setattr(bench.retrieval, "graph_entries", fake_graph_entries)
     result = bench.traverse("Who rules Arrakis?", depths=(1, 2), repeats=2, top_k=3)
 
+    assert result["queries"] == ["Who rules Arrakis?"] and result["skipped"] == []
     assert [row["depth"] for row in result["depths"]] == [1, 2]
     for row in result["depths"]:
-        assert row["results"] == 2
-        assert row["cold_ms"] is not None
-        assert row["n"] == 2
-        assert "error" not in row
+        assert row["n"] == 2 and row["cold_ms"] is not None
+        assert row["per_query"][0]["results"] == 2
+        assert "errors" not in row
+    # attempt-major: every attempt at depth 1 runs before depth 2 starts
     assert [depth for depth, _ in calls] == [1, 1, 1, 2, 2, 2]
+
+
+def test_traverse_default_set_covers_ten_queries(monkeypatch):
+    calls: list[str] = []
+
+    def fake_graph_entries(text, top_k, depth, index, driver=None):
+        calls.append(text)
+        return ["arrakis"], ["arrakis"]
+
+    index = {name.lower(): name.lower() for name in bench.TRAVERSE_QUERIES}
+    index["ghola"] = "ghola"  # "Ghola atau Axlotl tank" links via its first phrase
+    monkeypatch.setattr(bench, "load_entries", lambda: [])
+    monkeypatch.setattr(bench.relations, "build_index", lambda entries: index)
+    monkeypatch.setattr(bench.retrieval, "graph_entries", fake_graph_entries)
+    result = bench.traverse(depths=(1,), repeats=1)
+
+    assert len(result["queries"]) == 10 and result["skipped"] == []
+    row = result["depths"][0]
+    assert row["n"] == 10 and len(row["per_query"]) == 10
+    assert len(calls) == 20  # (repeats + 1) attempts x 10 queries, attempt-major
+
+
+def test_traverse_skips_queries_without_seeds(monkeypatch):
+    calls = []
+    monkeypatch.setattr(bench, "load_entries", lambda: [])
+    monkeypatch.setattr(bench.relations, "build_index", lambda entries: {"arrakis": "arrakis"})
+    monkeypatch.setattr(
+        bench.retrieval, "graph_entries", lambda *a, **k: calls.append(1) or ([], ["arrakis"])
+    )
+    result = bench.traverse(depths=(1,), repeats=1)
+
+    assert result["queries"] == ["Arrakis"]
+    assert len(result["skipped"]) == 9 and len(calls) == 2  # cold attempt + 1 warm
 
 
 def test_traverse_reports_unreachable_graph(monkeypatch):
@@ -33,10 +67,10 @@ def test_traverse_reports_unreachable_graph(monkeypatch):
         raise ConnectionError("neo4j offline")
 
     monkeypatch.setattr(bench, "load_entries", lambda: [])
-    monkeypatch.setattr(bench.relations, "build_index", lambda entries: {})
+    monkeypatch.setattr(bench.relations, "build_index", lambda entries: {"arrakis": "arrakis"})
     monkeypatch.setattr(bench.retrieval, "graph_entries", boom)
-    result = bench.traverse(depths=(1,), repeats=2)
-    assert "ConnectionError" in result["depths"][0]["error"]
+    result = bench.traverse("Arrakis", depths=(1,), repeats=2)
+    assert "ConnectionError" in result["depths"][0]["errors"][0]
 
 
 def test_stages_aggregates_timings(monkeypatch):

@@ -89,7 +89,8 @@ def main(argv: list[str] | None = None) -> None:
 
     traverse_p = bench_sub.add_parser("traverse", help="Cypher latency per traversal depth",
                                       parents=[common])
-    traverse_p.add_argument("text", nargs="?", default="House Atreides")
+    traverse_p.add_argument("text", nargs="?", default=None,
+                            help="single query override (default: the 10-query standard set)")
     traverse_p.add_argument("--depth", type=int, nargs="+", default=[1, 2, 3])
     traverse_p.add_argument("--repeats", type=int, default=5)
     traverse_p.add_argument("--k", type=int, default=10)

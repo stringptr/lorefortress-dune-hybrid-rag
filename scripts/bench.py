@@ -26,49 +26,91 @@ def _queries_with_seeds(entries, queries) -> list[dict]:
     return matched
 
 
+# E3 default set: ten seed queries spanning hubs, planets, persons, a battle, and a
+# multi-concept phrase, so latency is not read off a single popular entity.
+TRAVERSE_QUERIES = (
+    "House Atreides",
+    "Arrakis",
+    "Paul Atreides",
+    "Bene Gesserit",
+    "Alia Atreides",
+    "Battle of Giedi Prime",
+    "Caladan",
+    "Abulurd Harkonnen",
+    "Rayna Butler",
+    "Ghola atau Axlotl tank",
+)
+
+
 def traverse(
-    text: str = "House Atreides",
+    text: str | None = None,
     depths: tuple[int, ...] = (1, 2, 3),
     repeats: int = 5,
     top_k: int = 10,
 ) -> dict:
     """E3: Cypher-only latency per traversal depth, first call (cold) vs warm repeats.
 
-    One driver is reused across all samples so "warm" measures Cypher, not connection setup.
+    text=None runs the standard 10-query set. The loop is attempt-major (all queries
+    per attempt before moving on) so every query sees the same plan-cache warmth;
+    a query's cold is its attempt-0 sample. One driver is reused across all samples
+    so "warm" measures Cypher, not connection setup.
     """
     entries = load_entries()
     index = relations.build_index(entries)
+    queries = (text,) if text else TRAVERSE_QUERIES
+    seeds_by_query = {q: retrieval.link_query(q, index) for q in queries}
+    skipped = [{"query": q, "reason": "no seeds"} for q, s in seeds_by_query.items() if not s]
+    run = [q for q in queries if seeds_by_query[q]]
     driver = retrieval.GraphDatabase.driver(
         config.NEO4J_URI, auth=(config.NEO4J_USER, config.NEO4J_PASSWORD)
     )
     results = []
     try:
         for depth in depths:
-            samples: list[float] = []
-            cold = error = None
-            count = 0
+            per_query: dict[str, dict] = {q: {"cold": None, "samples": []} for q in run}
+            errors: list[str] = []
             for attempt in range(repeats + 1):
-                started = time.perf_counter()
-                try:
-                    _, ranked = retrieval.graph_entries(text, top_k, depth, index, driver=driver)
-                except Exception as exc:  # noqa: BLE001 - report an unreachable graph instead of crashing
-                    error = f"{type(exc).__name__}: {exc}"
-                    break
-                elapsed = time.perf_counter() - started
-                count = len(ranked)
-                if attempt == 0:
-                    cold = elapsed
-                else:
-                    samples.append(elapsed)
-            row = {"depth": depth, "results": count, "cold_ms": round(cold * 1000, 2) if cold else None}
-            row.update(_latency_ms(samples))
-            if error:
-                row["error"] = error
-            results.append(row)
-            progress.log(f"bench traverse: depth={depth} p50={row['p50_ms']}ms")
+                for query in run:
+                    started = time.perf_counter()
+                    try:
+                        _, ranked = retrieval.graph_entries(query, top_k, depth, index, driver=driver)
+                    except Exception as exc:  # noqa: BLE001 - report an unreachable graph instead of crashing
+                        errors.append(f"{query}: {type(exc).__name__}: {exc}")
+                        continue
+                    elapsed = time.perf_counter() - started
+                    row = per_query[query]
+                    if attempt == 0:
+                        row["cold"] = elapsed
+                        row["results"] = len(ranked)
+                    else:
+                        row["samples"].append(elapsed)
+            query_rows = []
+            all_samples: list[float] = []
+            colds: list[float] = []
+            for query in run:
+                row = per_query[query]
+                qrow = {
+                    "query": query,
+                    "seeds": seeds_by_query[query],
+                    "results": row.get("results", 0),
+                    "cold_ms": round(row["cold"] * 1000, 2) if row["cold"] else None,
+                }
+                qrow.update(_latency_ms(row["samples"]))
+                query_rows.append(qrow)
+                if row["cold"]:
+                    colds.append(row["cold"])
+                all_samples.extend(row["samples"])
+            depth_row = {"depth": depth, "n": len(all_samples),
+                         "cold_ms": round(evaluate.percentile(colds, 50) * 1000, 2) if colds else None}
+            depth_row.update(_latency_ms(all_samples))
+            depth_row["per_query"] = query_rows
+            if errors:
+                depth_row["errors"] = errors
+            results.append(depth_row)
+            progress.log(f"bench traverse: depth={depth} p50={depth_row['p50_ms']}ms ({len(run)} queries)")
     finally:
         driver.close()
-    return {"query": text, "depths": results}
+    return {"queries": run, "skipped": skipped, "depths": results}
 
 
 def stages(
