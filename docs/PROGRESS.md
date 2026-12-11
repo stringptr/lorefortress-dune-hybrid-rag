@@ -1361,3 +1361,17 @@ Akar tampilan padat: edgeLabels="always" merender label di SEMUA edge termasuk y
 
 **File yang diubah:**
 - `web/src/ForceGraph.jsx`, `web/src/RelationMap.jsx`
+
+## 2026-12-11 - Graph visualisasi dibangun ulang di atas Cytoscape
+
+**Commit:** feat(ui): rebuild the graph views on cytoscape + fcose
+
+**Deskripsi:**
+Dua kegagalan ForceGraph buatan tangan: label sup kembali saat zoom (semua edge berlabel saat tidak ada hover) dan wheel/pinch bocor ke halaman (listener wheel React passive). CytoscapeGraph.jsx baru menggantinya: canvas cytoscape menangani wheel/pinch/pan/drag sendiri, label node+edge memakai min-zoomed-font-size (hilang saat zoom-out, muncul saat terbaca), layout fcose (nodeSeparation 140, idealEdgeLength 90), hover = highlight tetangga + nama relasi pada zoom berapa pun, toolbar zoom/fit. Graph.jsx limit default 80; RelationMap edgeLabels always dengan cap 80 edge; ForceGraph.jsx dihapus.
+
+**Catatan:**
+- Dep baru: cytoscape + cytoscape-fcose (bundle >500 kB, diterima demi keterbacaan).
+- Verifikasi build sukses; feel pinch/drag/layout perlu cek manual di browser.
+
+**File yang diubah:**
+- `web/src/CytoscapeGraph.jsx` (baru), `web/src/Graph.jsx`, `web/src/RelationMap.jsx`, `web/src/styles.css`, `web/src/ForceGraph.jsx` (hapus), `web/package.json`, `web/package-lock.json`
