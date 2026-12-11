@@ -871,3 +871,16 @@ Folder E1-E9 disinkronkan dengan hasil terbaru di root: E3/E4/E5 diganti (run 10
 
 **File yang diubah:**
 - `results/E3_traverse`, `E4_stages`, `E5_growth`, `E7_ragas`, `E6_extraction/`, `E8_ablation/`, `E1_retrieval/significance.*`, `E2_hops/{m}.generate.*`, `docs/PROGRESS.md`
+
+## 2026-12-11 - Refresh experiment_summary.md dengan set pengukuran final
+
+**Commit:** docs(results): refresh experiment_summary (setelah 4ad4537)
+
+**Deskripsi:**
+Semua section E1-E9 di experiment_summary.md kini memuat angka terbaru: E3 10-query (44/56/873 ms p50, spread per query 45.6-65.6 ms di depth-2), E4 94 qrels + warm-up (outlier llm_s 92 s turun ke 7-13 s), E5 4 subset (caveat: edge LLM konstan 1936 antar subset karena cache dimuat penuh), E7 4 metode dengan metric_n (faithfulness 49-56/94 = metrik paling rapuh), E6 62 halaman + dekomposisi 303 miss (84% = validator evidence memangkas recall) + verdict metodologi, E8 rerank (+0.015 mrr@10 dengan biaya 145x latensi), E1 + significance (CI recall@10 hybrid vs bm25 tidak tumpang tindih; mrr hybrid vs bm25/graph tidak signifikan). Blok reproduksi diperbarui ke default CLI kini.
+
+**Catatan:**
+- Keputusan E7 faithfulness (laporkan dengan caveat vs eskalasi judge 7B) menunggu konfirmasi dosen/mahasiswa.
+
+**File yang diubah:**
+- `results/experiment_summary.md`, `docs/PROGRESS.md`
