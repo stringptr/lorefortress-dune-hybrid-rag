@@ -1335,3 +1335,16 @@ Web UI (React web/, API FastAPI api/ dengan 13 routes, restyle duneawakening-sty
 
 **File yang diubah:**
 - `web/*`, `api/*`, `scripts/vector.py`, `scripts/config.py`, `scripts/generate.py`, `pyproject.toml`, `.env.example`, `docs/PROGRESS.md`, `tests/*`
+
+## 2026-12-11 - UI: graph visualisasi interaktif
+
+**Commit:** feat(ui): interactive relation graph
+
+**Deskripsi:**
+Komponen bersama ForceGraph.jsx (d3-force, tanpa dependency baru): wheel-zoom di kursor, pan drag background, drag node dengan pin (klik vs drag dipisahkan toleransi 5px), toolbar +/-/reset, layout dijarangkan (link 85, charge -260, collide +8), label relasi pada edge (hover / zoom >= 1.8x / always), label node ber-halo selalu tampil untuk graph <= 60 node. Graph.jsx memakai ForceGraph untuk view korpus (filter kategori/relasi/limit tetap); RelationMap.jsx mengganti roda statis 10-node dengan neighborhood lengkap (maks 40, label relasi selalu tampil, node pusat di-highlight). styles.css +40 baris.
+
+**Catatan:**
+- Verifikasi otomatis: vite build sukses. Perasaan interaksi (zoom di kursor, drag pin) perlu dicek manual di browser: `uv sync --group ui` + `uvicorn api.main:app` + `npm run dev` di web/.
+
+**File yang diubah:**
+- `web/src/ForceGraph.jsx` (baru), `web/src/Graph.jsx`, `web/src/RelationMap.jsx`, `web/src/styles.css`, `docs/PROGRESS.md`
