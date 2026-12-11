@@ -857,3 +857,17 @@ Menutup janji metodologi "bootstrap CI 95% dan uji berpasangan (Wilcoxon) antar 
 - `gold/extraction/gold.csv`
 - `results/extraction.summary.json`, `results/extraction.jsonl` (baru)
 - `docs/PROGRESS.md`
+
+## 2026-12-11 - Sinkronisasi arsip results/E* dengan root
+
+**Commit:** lihat "results: refresh per-experiment archive" (setelah 47d382b)
+
+**Deskripsi:**
+Folder E1-E9 disinkronkan dengan hasil terbaru di root: E3/E4/E5 diganti (run 10-query, 94 qrels + warm-up, growth LLM-relations), E7 kini 4 metode (metric_n tercatat), E6_extraction (62 halaman, relations P=0.080 R=0.071, entities P=0.477 R=0.270), E8_ablation (hybrid rerank-on), significance (bootstrap CI + Wilcoxon) masuk E1_retrieval, dan 4 file {m}.generate.* masuk E2_hops. E1/E2/E9 terverifikasi identik dengan root (md5) dan dibiarkan.
+
+**Catatan:**
+- metric_n faithfulness rendah di semua metode (49-56/94) - parsing JSON judge 3B marginal; di bawah ambang eskalasi 50% untuk graph (49). Sampaikan sebagai keterbatasan atau eskalasi judge 7B.
+- experiment_summary.md belum memuat angka-angka baru ini - refresh terpisah.
+
+**File yang diubah:**
+- `results/E3_traverse`, `E4_stages`, `E5_growth`, `E7_ragas`, `E6_extraction/`, `E8_ablation/`, `E1_retrieval/significance.*`, `E2_hops/{m}.generate.*`, `docs/PROGRESS.md`
