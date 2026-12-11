@@ -150,25 +150,27 @@ export default function CytoscapeGraph({
     });
     cyRef.current = cy;
 
-    cy.on("mouseover", "node", (event) => {
-      const node = event.target;
+    // a stale mouseout from the previous node must not wipe the new node's dimming
+    const hoveredId = { current: null };
+    const applyHover = (node) => {
+      hoveredId.current = node.id();
       cy.batch(() => {
+        cy.nodes().removeClass("hover").removeClass("dim");
+        cy.edges().removeClass("hover").removeClass("dim");
         node.addClass("hover");
         node.neighborhood("node").addClass("hover");
         node.neighborhood("edge").addClass("hover");
-        const keep = node.openNeighborhood();
-        cy.nodes().not(keep).addClass("dim");
-        cy.edges().not(keep).addClass("dim");
+        cy.nodes().not(node.openNeighborhood()).addClass("dim");
+        cy.edges().not(node.openNeighborhood()).addClass("dim");
       });
-    });
+    };
+    cy.on("mouseover", "node", (event) => applyHover(event.target));
     cy.on("mouseout", "node", (event) => {
-      const node = event.target;
+      if (hoveredId.current !== event.target.id()) return;
+      hoveredId.current = null;
       cy.batch(() => {
-        node.removeClass("hover");
-        node.neighborhood("node").removeClass("hover");
-        node.neighborhood("edge").removeClass("hover");
-        cy.nodes().removeClass("dim");
-        cy.edges().removeClass("dim");
+        cy.nodes().removeClass("hover").removeClass("dim");
+        cy.edges().removeClass("hover").removeClass("dim");
       });
     });
     cy.on("tap", "node", (event) => handlers.current.onNodeClick?.(event.target.id()));
