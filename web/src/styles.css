@@ -2027,3 +2027,59 @@ table.eval tbody tr:hover td {
     transition: none !important;
   }
 }
+
+/* ForceGraph: interaksi zoom/pan/drag + label */
+.fg-wrap {
+  position: relative;
+}
+
+.fg-toolbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+  z-index: 2;
+}
+
+.fg-toolbar button {
+  min-width: 30px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.fg-canvas {
+  cursor: grab;
+  touch-action: none;
+}
+
+.fg-canvas:active {
+  cursor: grabbing;
+}
+
+.fg-node {
+  cursor: pointer;
+}
+
+.fg-edge-label {
+  font-size: 9px;
+  fill: var(--text-muted, #b9b19b);
+  paint-order: stroke;
+  stroke: #131313;
+  stroke-width: 3px;
+  pointer-events: none;
+}
+
+.fg-node-label {
+  font-size: 10px;
+  fill: var(--text, #efe6cf);
+  paint-order: stroke;
+  stroke: #131313;
+  stroke-width: 3px;
+  pointer-events: none;
+}
+
+.fg-hint {
+  opacity: 0.7;
+  font-size: 12px;
+}

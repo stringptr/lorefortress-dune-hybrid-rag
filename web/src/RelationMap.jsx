@@ -1,78 +1,55 @@
-const WIDTH = 720;
-const HEIGHT = 380;
-const CX = WIDTH / 2;
-const CY = HEIGHT / 2;
-const RX = 285;
-const RY = 135;
-const MAX_NODES = 10;
+import ForceGraph from "./ForceGraph";
 
-function truncate(text, limit) {
-  return text.length > limit ? `${text.slice(0, limit - 3)}...` : text;
-}
+const MAX_NODES = 40;
 
-function neighboursOf(entry) {
-  const nodes = new Map();
-  for (const relation of [...entry.outgoing, ...entry.incoming]) {
-    if (relation.entry_id === entry.entry_id || nodes.has(relation.entry_id)) continue;
-    nodes.set(relation.entry_id, relation);
-  }
-  return [...nodes.values()];
+// One edge per (source, target, relation); incoming edges are flipped to point
+// at the centre entry so the map reads as "this page's relations".
+function neighbourhoodOf(entry) {
+  const nodesById = new Map();
+  const edges = [];
+  const seen = new Set();
+
+  const addEdge = (relation, outgoing) => {
+    const other = { id: relation.entry_id, title: relation.title, degree: relation.count ?? 1 };
+    if (!nodesById.has(relation.entry_id)) nodesById.set(relation.entry_id, other);
+    const [source, target] = outgoing ? [entry.entry_id, relation.entry_id] : [relation.entry_id, entry.entry_id];
+    const key = `${source}:${target}:${relation.relation}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      edges.push({ source, target, type: relation.relation });
+    }
+  };
+
+  for (const relation of entry.outgoing ?? []) addEdge(relation, true);
+  for (const relation of entry.incoming ?? []) addEdge(relation, false);
+
+  const nodes = [
+    { id: entry.entry_id, title: entry.title, degree: nodesById.size, center: true },
+    ...[...nodesById.values()].slice(0, MAX_NODES),
+  ];
+  const nodeIds = new Set(nodes.map((node) => node.id));
+  return { nodes, edges: edges.filter((edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target)) };
 }
 
 export default function RelationMap({ entry, onSelect }) {
-  const all = neighboursOf(entry);
-  const nodes = all.slice(0, MAX_NODES).map((relation, index, list) => {
-    const angle = (2 * Math.PI * index) / list.length - Math.PI / 2;
-    return {
-      ...relation,
-      x: CX + RX * Math.cos(angle),
-      y: CY + RY * Math.sin(angle),
-    };
-  });
-
-  if (nodes.length === 0) return null;
+  const { nodes, edges } = neighbourhoodOf(entry);
+  if (!nodes.length || nodes.length === 1) return null;
 
   return (
     <section className="detail-section">
       <h3>Relation map</h3>
-      <div className="map">
-        <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`Relation map of ${entry.title}`}>
-          {nodes.map((node) => (
-            <line
-              key={`edge:${node.entry_id}`}
-              className="map-edge"
-              x1={CX}
-              y1={CY}
-              x2={node.x}
-              y2={node.y}
-            />
-          ))}
-
-          <circle className="map-center" cx={CX} cy={CY} r="26" />
-          <text className="map-center-label" x={CX} y={CY + 44} textAnchor="middle">
-            {truncate(entry.title, 26)}
-          </text>
-
-          {nodes.map((node) => (
-            <g
-              key={node.entry_id}
-              className={node.is_entry ? "map-node clickable" : "map-node"}
-              onClick={() => node.is_entry && onSelect(node.entry_id)}
-            >
-              <title>{node.title}</title>
-              <circle className="map-dot" cx={node.x} cy={node.y} r="18" />
-              <text className="map-label" x={node.x} y={node.y + 34} textAnchor="middle">
-                {truncate(node.title, 20)}
-              </text>
-            </g>
-          ))}
-        </svg>
-      </div>
-      <p className="map-caption">
-        {all.length > nodes.length
-          ? `Showing ${nodes.length} of ${all.length} relations.`
-          : `${all.length} relations.`}
-      </p>
+      <ForceGraph
+        nodes={nodes}
+        edges={edges}
+        datasetKey={entry.entry_id}
+        edgeLabels="always"
+        nodeColor={(node) => (node.center ? "var(--accent)" : "#e5c6ff")}
+        onNodeClick={(id) => {
+          if (id !== entry.entry_id) onSelect(id);
+        }}
+        ariaLabel={`Relation map of ${entry.title}`}
+        caption={`${nodes.length - 1} linked entries, ${edges.length} relations — labels show the relation type.`}
+      />
     </section>
   );
 }
