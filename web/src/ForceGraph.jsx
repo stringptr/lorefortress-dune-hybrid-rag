@@ -79,6 +79,8 @@ export default function ForceGraph({
 }) {
   const svgRef = useRef(null);
   const drag = useRef(null);
+  const pointers = useRef(new Map());
+  const pinch = useRef(null);
   const [graph, setGraph] = useState(() => runLayout(rawNodes, rawEdges));
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
   const [hover, setHover] = useState(null);
@@ -112,6 +114,18 @@ export default function ForceGraph({
     }));
   }
 
+  function toSvg(clientX, clientY) {
+    const rect = svgRef.current.getBoundingClientRect();
+    return [
+      ((clientX - rect.left) * WIDTH) / rect.width,
+      ((clientY - rect.top) * HEIGHT) / rect.height,
+    ];
+  }
+
+  function toSvgCoords(event) {
+    return toSvg(event.clientX, event.clientY);
+  }
+
   function onWheel(event) {
     event.preventDefault();
     const [px, py] = toSvgCoords(event);
@@ -121,6 +135,43 @@ export default function ForceGraph({
   function zoomBy(factor) {
     // toolbar buttons have no cursor position: zoom around the viewport centre
     scaleAround(Math.min(6, Math.max(0.3, view.k * factor)), WIDTH / 2, HEIGHT / 2);
+  }
+
+  // two-pointer pinch = zoom around the moving midpoint
+  function trackPointer(event) {
+    pointers.current.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY });
+    if (pointers.current.size === 2) {
+      // pinch takes over whatever gesture was running
+      drag.current = null;
+      const [first, second] = [...pointers.current.values()];
+      const mid = toSvg((first.clientX + second.clientX) / 2, (first.clientY + second.clientY) / 2);
+      pinch.current = {
+        distance: Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY),
+        midX: (first.clientX + second.clientX) / 2,
+        midY: (first.clientY + second.clientY) / 2,
+        midSvgX: mid[0],
+        midSvgY: mid[1],
+        viewK: view.k,
+        viewX: view.x,
+        viewY: view.y,
+      };
+    }
+  }
+
+  function releasePointer(event) {
+    pointers.current.delete(event.pointerId);
+    if (pointers.current.size < 2) pinch.current = null;
+  }
+
+  function updatePinch() {
+    if (!pinch.current || pointers.current.size < 2) return;
+    const [first, second] = [...pointers.current.values()];
+    const distance = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+    const mid = toSvg((first.clientX + second.clientX) / 2, (first.clientY + second.clientY) / 2);
+    const start = pinch.current;
+    const k = Math.min(6, Math.max(0.3, (start.viewK * distance) / start.distance));
+    // the graph point that was under the start midpoint follows the fingers' midpoint
+    scaleAround(k, mid[0] + start.midX - start.midSvgX, mid[1] + start.midY - start.midSvgY);
   }
 
   function toSvgCoords(event) {
@@ -133,12 +184,17 @@ export default function ForceGraph({
 
   function onPointerDownBackground(event) {
     svgRef.current.setPointerCapture(event.pointerId);
-    drag.current = { mode: "pan", startX: event.clientX, startY: event.clientY, x0: view.x, y0: view.y };
+    trackPointer(event);
+    if (pointers.current.size < 2) {
+      drag.current = { mode: "pan", startX: event.clientX, startY: event.clientY, x0: view.x, y0: view.y };
+    }
   }
 
   function onPointerDownNode(event, node) {
     event.stopPropagation();
     svgRef.current.setPointerCapture(event.pointerId);
+    trackPointer(event);
+    if (pointers.current.size >= 2) return; // pinch takes over
     const [px, py] = toSvgCoords(event);
     drag.current = {
       mode: "node",
@@ -151,8 +207,13 @@ export default function ForceGraph({
   }
 
   function onPointerMove(event) {
+    const tracked = pointers.current.has(event.pointerId);
+    if (tracked) {
+      pointers.current.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY });
+      updatePinch();
+    }
     const current = drag.current;
-    if (!current) return;
+    if (!current || pinch.current) return;
     if (current.mode === "pan") {
       setView((v) => ({
         ...v,
@@ -161,22 +222,25 @@ export default function ForceGraph({
       }));
       return;
     }
-    const [px, py] = toSvgCoords(event);
-    setGraph((g) => {
-      const node = g.nodes.find((item) => item.id === current.node.id);
-      if (!node) return g;
-      node.x = px - current.offsetX;
-      node.y = py - current.offsetY;
-      return { ...g };
-    });
+    if (tracked) {
+      const [px, py] = toSvgCoords(event);
+      setGraph((g) => {
+        const node = g.nodes.find((item) => item.id === current.node.id);
+        if (!node) return g;
+        node.x = px - current.offsetX;
+        node.y = py - current.offsetY;
+        return { ...g };
+      });
+    }
   }
 
   function onPointerUp(event) {
     const current = drag.current;
-    drag.current = null;
+    releasePointer(event);
     if (
       !current ||
       current.mode !== "node" ||
+      pinch.current ||
       !onNodeClick ||
       Math.abs(event.clientX - current.startX) + Math.abs(event.clientY - current.startY) > CLICK_TOLERANCE
     ) {
@@ -185,7 +249,12 @@ export default function ForceGraph({
     onNodeClick(current.node.id);
   }
 
-  const showEdgeLabels = edgeLabels === "always" || view.k >= LABEL_ZOOM || Boolean(hover);
+  // resting labels only for sparse graphs; hover shows the hovered node's edges;
+  // zooming in deliberately reveals labels for the visible region
+  const hoverLabels = Boolean(hover);
+  const zoomLabels = view.k >= LABEL_ZOOM;
+  const baseLabels = edgeLabels === "always" && graph.edges.length <= 30;
+  const showEdgeLabels = hoverLabels || zoomLabels || baseLabels;
   const showAllNodeLabels = graph.nodes.length <= 60;
 
   return (
@@ -207,6 +276,8 @@ export default function ForceGraph({
         onPointerUp={onPointerUp}
         onPointerLeave={() => {
           drag.current = null;
+          pinch.current = null;
+          pointers.current.clear();
           setHover(null);
         }}
       >
@@ -214,8 +285,7 @@ export default function ForceGraph({
           {graph.edges.map((edge, index) => {
             const [source, target] = endPoint(edge);
             const active = !neighbours || (neighbours.has(source) && neighbours.has(target));
-            const labelled =
-              showEdgeLabels || (hover && (source === hover || target === hover));
+            const labelled = active && showEdgeLabels;
             return (
               <g key={`${source}:${target}:${edge.type}:${index}`}>
                 <line className={active ? "graph-edge" : "graph-edge dim"} x1={edge.source.x} y1={edge.source.y} x2={edge.target.x} y2={edge.target.y} />

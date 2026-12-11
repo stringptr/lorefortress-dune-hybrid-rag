@@ -1,6 +1,6 @@
 import ForceGraph from "./ForceGraph";
 
-const MAX_NODES = 40;
+const MAX_NODES = 30;
 
 // One edge per (source, target, relation); incoming edges are flipped to point
 // at the centre entry so the map reads as "this page's relations".
@@ -48,7 +48,7 @@ export default function RelationMap({ entry, onSelect }) {
           if (id !== entry.entry_id) onSelect(id);
         }}
         ariaLabel={`Relation map of ${entry.title}`}
-        caption={`${nodes.length - 1} linked entries, ${edges.length} relations — labels show the relation type.`}
+        caption={`${nodes.length - 1} linked entries, ${edges.length} relations — hover a node to see relation names; pinch or wheel to zoom.`}
       />
     </section>
   );
