@@ -1375,3 +1375,16 @@ Dua kegagalan ForceGraph buatan tangan: label sup kembali saat zoom (semua edge 
 
 **File yang diubah:**
 - `web/src/CytoscapeGraph.jsx` (baru), `web/src/Graph.jsx`, `web/src/RelationMap.jsx`, `web/src/styles.css`, `web/src/ForceGraph.jsx` (hapus), `web/package.json`, `web/package-lock.json`
+
+## 2026-12-11 - Layout dijarangkan + chips relasi
+
+**Commit:** feat(ui): spread the graph and tame label collisions
+
+**Deskripsi:**
+fcose dijarangkan (nodeRepulsion 22000, idealEdgeLength 130, nodeSeparation 220). Label node berbasis degree: hub berlabel lebih awal, daun hanya saat zoom dekat (min-zoomed-font-size = mapData(degree,0,40,30,12)); label edge minimal 20px. Dropdown relasi diganti chips multi-toggle; MENTIONS/RELATED_TO pre-nonaktif (84% edge) dan node yatim ikut disembunyikan sehingga layout menyebar.
+
+**Catatan:**
+- Verifikasi build sukses; kepadatan final perlu cek di browser.
+
+**File yang diubah:**
+- `web/src/CytoscapeGraph.jsx`, `web/src/Graph.jsx`, `web/src/styles.css`
