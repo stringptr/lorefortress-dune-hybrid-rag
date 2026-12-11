@@ -9,6 +9,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "cytoscape": "^3.35.1",
+    "cytoscape-fcose": "^2.2.0",
     "d3-force": "^3.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

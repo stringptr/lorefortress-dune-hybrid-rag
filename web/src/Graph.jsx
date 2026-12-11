@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import ForceGraph from "./ForceGraph";
+import CytoscapeGraph from "./CytoscapeGraph";
 
 const LIMITS = [50, 100, 150, 250, 500, 10000];
 const ALL_LIMIT = 10000;
@@ -19,7 +19,7 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
   const [category, setCategory] = useState("");
   const [relation, setRelation] = useState("");
   const [depth, setDepth] = useState(1);
-  const [limit, setLimit] = useState(150);
+  const [limit, setLimit] = useState(80);
   const [categories, setCategories] = useState([]);
 
   useEffect(() => {
@@ -154,7 +154,7 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
 
       {status === "done" && filtered.nodes.length > 0 && (
         <>
-          <ForceGraph
+          <CytoscapeGraph
             nodes={filtered.nodes}
             edges={filtered.edges}
             datasetKey={datasetKey}

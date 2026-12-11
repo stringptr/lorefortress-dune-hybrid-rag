@@ -2083,3 +2083,15 @@ table.eval tbody tr:hover td {
   opacity: 0.7;
   font-size: 12px;
 }
+
+/* Cytoscape canvas: ukuran + kursor */
+.cy-canvas {
+  position: relative;
+  height: 620px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.cy-canvas:active {
+  cursor: grabbing;
+}

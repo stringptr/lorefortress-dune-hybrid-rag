@@ -1,4 +1,4 @@
-import ForceGraph from "./ForceGraph";
+import CytoscapeGraph from "./CytoscapeGraph";
 
 const MAX_NODES = 30;
 
@@ -38,12 +38,12 @@ export default function RelationMap({ entry, onSelect }) {
   return (
     <section className="detail-section">
       <h3>Relation map</h3>
-      <ForceGraph
+      <CytoscapeGraph
         nodes={nodes}
         edges={edges}
         datasetKey={entry.entry_id}
         edgeLabels="always"
-        nodeColor={(node) => (node.center ? "var(--accent)" : "#e5c6ff")}
+        nodeColor={(node) => (node.center ? "#f4cf8b" : "#e5c6ff")}
         onNodeClick={(id) => {
           if (id !== entry.entry_id) onSelect(id);
         }}
