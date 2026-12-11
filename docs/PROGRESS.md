@@ -1398,3 +1398,13 @@ Hover node → node/edge di luar neighborhood diberi class dim (label abu-abu 35
 
 **File yang diubah:**
 - `web/src/CytoscapeGraph.jsx`
+
+## 2026-12-11 - Fix race hover-out yang menghapus dimming
+
+**Commit:** fix(ui): stale mouseout wiped the hover dimming
+
+**Deskripsi:**
+mouseout node lama bisa tiba setelah mouseover node baru dan menghapus semua class dim → hanya sebagian node ter-gray. hoveredId ref membuat mouseout stale diabaikan; mouseover selalu recompute dari clean slate.
+
+**File yang diubah:**
+- `web/src/CytoscapeGraph.jsx`
