@@ -9,7 +9,7 @@ if (!layoutRegistered) {
 }
 
 const FONT_MIN = 12;
-const EDGE_LABEL_MIN = 14;
+const EDGE_LABEL_MIN = 20;
 const EDGE_LABEL_CAP = 80;
 
 export default function CytoscapeGraph({
@@ -68,8 +68,8 @@ export default function CytoscapeGraph({
             label: "data(title)",
             color: "#efe6cf",
             "font-size": FONT_MIN,
-            // labels only render once zoom makes them readable - no label soup
-            "min-zoomed-font-size": FONT_MIN,
+            // hubs get labels early, leaves only when zoomed in close
+            "min-zoomed-font-size": "mapData(degree, 0, 40, 30, 12)",
             "text-valign": "bottom",
             "text-margin-y": 4,
             "text-wrap": "ellipsis",
@@ -124,9 +124,9 @@ export default function CytoscapeGraph({
       ],
       layout: {
         name: "fcose",
-        nodeSeparation: 140,
-        idealEdgeLength: 90,
-        nodeRepulsion: 8000,
+        nodeSeparation: 220,
+        idealEdgeLength: 130,
+        nodeRepulsion: 22000,
         padding: 30,
         animate: true,
         animationDuration: 350,

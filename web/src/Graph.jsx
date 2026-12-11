@@ -17,7 +17,7 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
   const [status, setStatus] = useState("loading");
   const [error, setError] = useState(null);
   const [category, setCategory] = useState("");
-  const [relation, setRelation] = useState("");
+  const [hidden, setHidden] = useState(() => new Set(["MENTIONS", "RELATED_TO"]));
   const [depth, setDepth] = useState(1);
   const [limit, setLimit] = useState(80);
   const [categories, setCategories] = useState([]);
@@ -71,22 +71,24 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
     );
   }, [data.edges]);
 
-  useEffect(() => {
-    if (relation && !relationOptions.some(([type]) => type === relation)) {
-      setRelation("");
-    }
-  }, [relation, relationOptions]);
-
   const filtered = useMemo(() => {
-    if (!relation) return data;
-    const edges = data.edges.filter((edge) => edge.type === relation);
+    const edges = data.edges.filter((edge) => !hidden.has(edge.type));
     const ids = new Set(
       edges.flatMap((edge) => [edge.source.id ?? edge.source, edge.target.id ?? edge.target]),
     );
     return { ...data, edges, nodes: data.nodes.filter((node) => ids.has(node.id)) };
-  }, [data, relation]);
+  }, [data, hidden]);
 
-  const datasetKey = `${seed ?? ""}|${category}|${relation}|${limit}|${depth}`;
+  function toggleRelation(type) {
+    setHidden((current) => {
+      const next = new Set(current);
+      if (next.has(type)) next.delete(type);
+      else next.add(type);
+      return next;
+    });
+  }
+
+  const datasetKey = `${seed ?? ""}|${category}|${[...hidden].sort().join(",")}|${limit}|${depth}`;
 
   return (
     <section className="graph">
@@ -103,17 +105,18 @@ export default function Graph({ seed, onSelect, onClearSeed }) {
           </select>
         </label>
 
-        <label>
-          Relation
-          <select value={relation} onChange={(event) => setRelation(event.target.value)}>
-            <option value="">All</option>
-            {relationOptions.map(([type, count]) => (
-              <option key={type} value={type}>
-                {type} ({count})
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="graph-chips">
+          {relationOptions.map(([type, count]) => (
+            <label key={type} className={hidden.has(type) ? "chip off" : "chip on"}>
+              <input
+                type="checkbox"
+                checked={!hidden.has(type)}
+                onChange={() => toggleRelation(type)}
+              />
+              {type} ({count})
+            </label>
+          ))}
+        </div>
 
         <label>
           Entry limit

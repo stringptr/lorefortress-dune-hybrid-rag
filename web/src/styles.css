@@ -2095,3 +2095,31 @@ table.eval tbody tr:hover td {
 .cy-canvas:active {
   cursor: grabbing;
 }
+
+/* Chips toggle tipe relasi */
+.graph-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #4a4438;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.chip input {
+  accent-color: #f4cf8b;
+}
+
+.chip.off {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
