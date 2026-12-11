@@ -118,6 +118,21 @@ export default function CytoscapeGraph({
           },
         },
         {
+          selector: "node.dim",
+          style: {
+            color: "#8a8577",
+            "text-opacity": 0.35,
+            "background-opacity": 0.3,
+            "border-color": "#2a2a2a",
+          },
+        },
+        {
+          selector: "edge.dim",
+          style: {
+            opacity: 0.08,
+          },
+        },
+        {
           selector: "node.grabbed",
           style: { "overlay-opacity": 0.08, "overlay-color": "#f4cf8b" },
         },
@@ -136,14 +151,25 @@ export default function CytoscapeGraph({
     cyRef.current = cy;
 
     cy.on("mouseover", "node", (event) => {
-      event.target.addClass("hover");
-      event.target.neighborhood("node").addClass("hover");
-      event.target.neighborhood("edge").addClass("hover");
+      const node = event.target;
+      cy.batch(() => {
+        node.addClass("hover");
+        node.neighborhood("node").addClass("hover");
+        node.neighborhood("edge").addClass("hover");
+        const keep = node.openNeighborhood();
+        cy.nodes().not(keep).addClass("dim");
+        cy.edges().not(keep).addClass("dim");
+      });
     });
     cy.on("mouseout", "node", (event) => {
-      event.target.removeClass("hover");
-      event.target.neighborhood("node").removeClass("hover");
-      event.target.neighborhood("edge").removeClass("hover");
+      const node = event.target;
+      cy.batch(() => {
+        node.removeClass("hover");
+        node.neighborhood("node").removeClass("hover");
+        node.neighborhood("edge").removeClass("hover");
+        cy.nodes().removeClass("dim");
+        cy.edges().removeClass("dim");
+      });
     });
     cy.on("tap", "node", (event) => handlers.current.onNodeClick?.(event.target.id()));
 
