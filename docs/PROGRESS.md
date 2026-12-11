@@ -1348,3 +1348,16 @@ Komponen bersama ForceGraph.jsx (d3-force, tanpa dependency baru): wheel-zoom di
 
 **File yang diubah:**
 - `web/src/ForceGraph.jsx` (baru), `web/src/Graph.jsx`, `web/src/RelationMap.jsx`, `web/src/styles.css`, `docs/PROGRESS.md`
+
+## 2026-12-11 - Fix label soup + pinch zoom di graph
+
+**Commit:** fix(ui): tame the graph label soup; add pinch zoom
+
+**Deskripsi:**
+Akar tampilan padat: edgeLabels="always" merender label di SEMUA edge termasuk yang redup. Kini label hanya untuk edge aktif; label istirahat hanya bila <=30 edge; hover node menampilkan nama relasi edge-nya; zoom >=1.8x menampilkan label area terlihat. Pinch dua-pointer = zoom di sekitar midpoint bergerak (wheel tetap zoom, sesuai keputusan). Cap tetangga RelationMap turun ke 30.
+
+**Catatan:**
+- Verifikasi: vite build sukses; feeling pinch/scroll perlu dicek manual di browser.
+
+**File yang diubah:**
+- `web/src/ForceGraph.jsx`, `web/src/RelationMap.jsx`
