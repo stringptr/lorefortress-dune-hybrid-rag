@@ -428,6 +428,292 @@ Rerun hybrid dengan judge terkalibrasi membuktikan perubahan diterapkan (2 verdi
 - `scripts/evaluate.py`, `scripts/cli.py`, `tests/test_evaluate.py`
 - `results/hybrid.jsonl`, `results/hybrid.summary.json`
 
+## 2026-12-02 - 14:44 - UI React + FastAPI untuk demo retrieval
+
+**Commit:** d442f16
+
+**Deskripsi:**
+Menambahkan UI React (Vite) dengan backend FastAPI untuk melihat hasil retrieval vektor: skor, judul, section, teks, dan tautan ke halaman sumber. `scripts/vector.search` sekarang mengembalikan `url` dan teks utuh, dan model embedding di-cache agar tidak dimuat ulang setiap query.
+
+**Catatan:**
+- Rencana awal memakai Streamlit dan sempat jalan. Diganti React + FastAPI atas permintaan, sebelum ada commit. `ui/app.py` dihapus supaya hanya ada satu UI.
+- Frontend memanggil `/api/search` lewat proxy Vite, jadi tidak perlu CORS di dev. Dua proses: uvicorn di 8000, Vite di 5173.
+- FastAPI dan uvicorn masuk grup dependensi `ui`; `httpx` masuk grup `dev` untuk `TestClient`.
+- Backend mengembalikan 503 dengan pesan jelas saat Qdrant mati, tidak melempar traceback. `GET /api/health` melaporkan status koleksi.
+- Pemotongan teks 240 karakter dihapus dari backend. UI menampilkan teks penuh dalam kotak bergulir. Efek samping: output `hybridrag ask` lebih panjang.
+- Belum ada generator jawaban, jadi UI hanya menampilkan passage.
+
+**Hasil:**
+- Unit test: 19 lulus, 3 integration skip (16 lama + 3 test API).
+- `uvicorn api.main:app` boot; `/api/health` mengembalikan `ok:false` dan nama koleksi saat Qdrant mati; `/api/search` membalas 503 dengan pesan yang terbaca.
+- `npm run build` sukses (225 kB JS, 71 kB gzip).
+- Jalur render React belum diuji di browser karena Qdrant tidak berjalan di sini.
+
+**Temuan:**
+- Koleksi Qdrant punya nama berbeda di dua tempat: `scripts/config.py` default `dune_chunks`, `.env.example` memakai `chunks`. Kalau `.env` tidak lengkap, `embed` dan `ask` bisa menunjuk koleksi berbeda dan UI tampak kosong tanpa error. Default di `config.py` sudah diseragamkan ke `chunks`.
+- `EMBED_MODEL` dan `LLM_MODEL` di `config.py` masih berbeda dari `.env.example`; belum diubah.
+- Salinan kerja ini tidak punya `data/` maupun `.env`, jadi verifikasi live terhadap Qdrant tidak bisa dilakukan di sini.
+
+**File yang diubah:**
+- `api/main.py`, `api/__init__.py`, `tests/test_api.py`, `web/package.json`, `web/package-lock.json`, `web/vite.config.js`, `web/index.html`, `web/.gitignore`, `web/src/main.jsx`, `web/src/App.jsx`, `web/src/styles.css` (baru)
+- `scripts/vector.py`, `scripts/config.py`, `pyproject.toml`, `uv.lock`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-02 - 21:21 - Detail entri dan graph di UI
+
+**Commit:** 3e18752
+
+**Deskripsi:**
+Menambahkan endpoint `GET /api/entry/{entry_id}` yang membaca satu `Entry` dari Neo4j: header, fact card, relasi keluar, dan backlink. Di UI, setiap hasil pencarian punya tombol "Lihat detail" yang membuka panel berisi data itu, dan entri terkait di dalam panel bisa diklik untuk berpindah.
+
+**Catatan:**
+- `scripts/graph.run_query` sekarang menerima `params` selain `limit`, supaya `entry_id` dioper sebagai parameter Neo4j, bukan dirangkai ke string Cypher.
+- Empat query terpisah, bukan satu query besar: header, facts, relasi keluar, backlink. Tiap query dibatasi `LIMIT $limit` (default 50) karena supernode seperti Arrakis bisa punya banyak edge.
+- Relasi keluar menyertakan node `Entity`, tidak hanya `Entry`. Untuk `Entity`, judul diambil dari `name` dan tidak bisa diklik.
+- Neo4j mati dibalas 503 dengan pesan yang jelas. Entri tidak dikenal dibalas 404.
+- Test API dilewati otomatis lewat `importorskip` kalau grup `ui` belum dipasang, supaya `uv run pytest` tidak gagal saat koleksi test pada mesin yang hanya memakai CLI.
+
+**Hasil:**
+- Unit test: 22 lulus, 4 integration skip.
+- `npm run build` sukses (228 kB JS, 72 kB gzip).
+- Uji live dengan Neo4j mati: `/api/entry/arrakis` membalas 503 dengan pesan koneksi, `/api/health` tetap 200.
+- Panel detail belum dilihat di browser dengan data sungguhan karena Neo4j tidak berjalan di sini.
+
+**Temuan:**
+- Batch Cypher sempat membuat dua `OPTIONAL MATCH` berurutan menghasilkan produk kartesius antara kategori dan penulis; `collect(DISTINCT ...)` membuat hasilnya tetap benar.
+- Belum ada batas jumlah relasi di sisi UI selain scroll. Untuk supernode, 50 baris masih wajar.
+
+**File yang diubah:**
+- `api/main.py`, `web/src/EntryDetail.jsx` (baru), `web/src/App.jsx`, `web/src/styles.css`, `scripts/graph.py`, `tests/test_api.py`, `tests/test_integration.py`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-02 - 21:27 - Peta relasi radial di panel detail
+
+**Commit:** 34c5ad7
+
+**Deskripsi:**
+Menambahkan komponen `RelationMap` yang menggambar entri terpilih di tengah dan tetangganya pada elips, dengan garis dari pusat ke tiap node. Node `Entry` bisa diklik untuk berpindah, node `Entity` hanya label. Tidak ada dependensi baru dan tidak ada perubahan backend karena datanya sudah dikirim `/api/entry/{entry_id}`.
+
+**Catatan:**
+- Tetangga digabung dari relasi keluar dan backlink, lalu dideduplikasi per `entry_id`. Maksimal 10 node; sisanya dilaporkan di caption "N dari M relasi ditampilkan."
+- SVG dirender tangan, tanpa pustaka graf, supaya tidak menambah berat bundle untuk satu panel.
+- Tata letak deterministik: sudut dibagi rata mulai dari atas. Label dipotong 20 karakter untuk node dan 26 karakter untuk pusat.
+- Node tanpa `is_entry` (Entity) sengaja tidak punya handler klik dan memakai warna muted.
+
+**Hasil:**
+- `npm run build` sukses (229 kB JS, 72,6 kB gzip).
+- Render statis `RelationMap` dengan data contoh diverifikasi lewat esbuild dan `renderToStaticMarkup`: 4 lingkaran (1 pusat + 3 tetangga), 3 label, duplikat `Mentat` tergabung, caption "3 relasi."
+- Tampilan di browser belum dicek dengan data sungguhan.
+
+**Temuan:**
+- Node pada posisi kiri dan kanan elips bisa berdekatan secara vertikal kalau jumlah tetangga banyak. Untuk 10 node masih terbaca; kalau nanti perlu lebih, tata letak lingkaran penuh lebih aman.
+
+**File yang diubah:**
+- `web/src/RelationMap.jsx` (baru), `web/src/EntryDetail.jsx`, `web/src/styles.css`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-02 - 21:30 - Tab jelajah entri
+
+**Commit:** c9a41f2
+
+**Deskripsi:**
+Menambahkan tab "Jelajah" yang menampilkan daftar entri dari Neo4j tanpa perlu query, dengan filter judul dan kategori. Klik satu entri membuka panel detail yang sama seperti dari hasil pencarian. Backend menambah `GET /api/entries` (`q`, `category`, `limit`) dan `GET /api/categories` (nama plus jumlah entri).
+
+**Catatan:**
+- Daftar dibatasi 60 entri per permintaan; batas keras 200 lewat validasi `Query`, di luar itu dibalas 422.
+- Filter kategori diterapkan dari `collect(DISTINCT c.name)` di Cypher, jadi entri tanpa kategori tetap muncul saat filter kosong.
+- Input judul memakai tombol "Terapkan", bukan pencarian langsung per ketikan, supaya tidak perlu debounce.
+- Panel detail dipindah ke luar layout dua kolom agar dipakai bersama oleh tab Cari dan Jelajah.
+
+**Hasil:**
+- Unit test: 24 lulus, 5 integration skip (2 test API baru, 1 integration baru).
+- `npm run build` sukses (232 kB JS, 73 kB gzip).
+- Uji live dengan Neo4j mati: `/api/entries` dan `/api/categories` membalas 503; `limit=500` dibalas 422.
+- Tampilan tab dan daftar entri belum dicek di browser dengan data sungguhan.
+
+**Temuan:**
+- `run_query` menerima parameter `limit` yang tidak dipakai di query kategori. Neo4j mengabaikan parameter berlebih, jadi aman, tetapi tetap satu ketidakkonsistenan kecil.
+
+**File yang diubah:**
+- `api/main.py`, `web/src/Browse.jsx` (baru), `web/src/App.jsx`, `web/src/styles.css`, `tests/test_api.py`, `tests/test_integration.py`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-02 - 22:04 - Halaman lanjutan di Jelajah dan tautan sumber di detail
+
+**Commit:** 3421ef7
+
+**Deskripsi:**
+`GET /api/entries` sekarang menerima `offset` dan mengembalikan `{total, entries}`, sehingga tab Jelajah bisa memuat semua 433 entri lewat tombol "Muat lebih banyak", bukan berhenti di 60. Panel detail juga menampilkan tautan "Buka halaman sumber" yang tadinya hanya ada di kartu hasil pencarian.
+
+**Catatan:**
+- Total dihitung dengan satu query `count` memakai filter yang sama, jadi angka "Menampilkan N dari M" tetap benar saat filter aktif.
+- Offset divalidasi minimal 0 dan limit maksimal 200.
+- `Browse` memakai satu efek yang bergantung pada `filters` dan `offset`. Ganti filter mereset offset ke 0, tombol memuat lanjut memakai `entries.length` sebagai offset. Cleanup `cancelled` mencegah respons lama menimpa hasil filter baru.
+- Fetch kategori dan fetch entri tetap terpisah; kegagalan kategori hanya mengosongkan pilihan filter, tidak memblokir daftar.
+
+**Hasil:**
+- Unit test: 25 lulus, 5 integration skip (satu test validasi offset baru).
+- `npm run build` sukses (232 kB JS, 73,5 kB gzip).
+- Perilaku 503 dan 422 tetap sama seperti sebelumnya; bentuk respons `/api/entries` berubah, dan test lama disesuaikan.
+
+**Temuan:**
+- Tanpa `total`, tombol "Muat lebih banyak" tidak bisa tahu kapan berhenti; karena itu respons diubah menjadi objek, bukan daftar. Ini breaking change untuk konsumen lain, tetapi saat ini hanya `Browse.jsx` yang memakainya.
+
+**File yang diubah:**
+- `api/main.py`, `web/src/Browse.jsx`, `web/src/EntryDetail.jsx`, `web/src/styles.css`, `tests/test_api.py`, `tests/test_integration.py`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 07:10 - Tab Tanya dan Evaluasi di UI
+
+**Commit:** deede86
+
+**Deskripsi:**
+Menambahkan dua tab baru. "Tanya" memanggil `generate.answer` lewat `POST /api/ask`: retrieval dijalankan lebih dulu supaya UI bisa menampilkan judul entri, lalu jawaban, sitasi, entri hasil retrieval, dan timings. "Evaluasi" memanggil `evaluate.evaluate` lewat `POST /api/evaluate` dan menampilkan ringkasan metrik, tabel per hop, dan tabel per query. `GET /api/gold/queries` mengisi picker pertanyaan tanpa membocorkan gold answer.
+
+**Catatan:**
+- Evaluasi di UI sinkron dan dibatasi `limit` 1..94. Evaluasi penuh tetap lewat CLI.
+- Satu metode per run, belum ada tombol bandingkan semua metode.
+- `judge` default mati karena butuh model kedua; `generate` default hidup.
+- Mode closed-book tidak memanggil retrieval sama sekali, jadi daftar entri kosong.
+- Hasil evaluasi ditulis ke `results/ui-<method>-<timestamp>.jsonl`; endpoint membaca balik file itu untuk tabel per query.
+- Gold answer hanya ditampilkan di tab Evaluasi, tidak di tab Tanya.
+
+**Hasil:**
+- Unit test: 93 lulus, 5 integration skip (6 test API baru).
+- `npm run build` sukses (34 modul, 242 kB JS, 75,5 kB gzip).
+- Uji live belum dilakukan: Qdrant dan Neo4j tidak berjalan di mesin ini; Ollama hidup.
+
+**Temuan:**
+- `evaluate.read_queries` memakai `SystemExit`, jadi endpoint menangkapnya dan membalas 400/503 alih-alih membiarkan proses mati.
+- `judge_answer` menolak jalan kalau `RAGAS_JUDGE_MODEL` sama dengan `LLM_MODEL`; konfigurasi default sudah berbeda (`qwen2.5:7b-instruct` vs `qwen3:8b`).
+
+**File yang diubah:**
+- `api/main.py`, `web/src/Ask.jsx` (baru), `web/src/Evaluate.jsx` (baru), `web/src/App.jsx`, `web/src/styles.css`, `tests/test_api.py`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 07:32 - Perbandingan metode, unduhan, konteks, dan state URL
+
+**Commit:** 9205044
+
+**Deskripsi:**
+Menambah empat hal. Tab Evaluasi punya tombol "Bandingkan metode" yang menjalankan vector, graph, bm25, dan hybrid dengan parameter sama secara retrieval-only, lalu menampilkan R@3, R@5, R@10, MRR, dan p50; klik satu baris memuat detail per query metode itu. Hasil evaluasi bisa diunduh sebagai JSON (summary + records) atau CSV (satu baris per query). Tab Tanya menampilkan chunk konteks yang dipakai generator. Tab aktif, pertanyaan, dan entri terpilih disimpan di URL. `/api/health` sekarang memeriksa Qdrant, Neo4j, dan endpoint LLM secara terpisah.
+
+**Catatan:**
+- Perbandingan memakai `POST /api/evaluate` yang sudah ada, dipanggil empat kali berurutan dengan `generate` dan `judge` dipaksa mati. Tidak ada endpoint baru.
+- Unduhan dibuat di browser dari respons evaluasi, jadi tidak perlu endpoint file dan tidak ada path traversal.
+- `generate.generate` sekarang menyertakan `text` di `contexts`; `/api/ask` meneruskannya sebagai `contexts`.
+- State URL memakai `history.replaceState` supaya tidak menumpuk riwayat, dan parameter lain dipertahankan.
+- Health memakai timeout 2 detik per layanan. `ok` benar hanya kalau ketiganya hidup; `points` dan `error` Qdrant tetap ada untuk kompatibilitas.
+- `Ask` memakai state pertanyaan milik `App`, jadi pindah tab tidak menghapus pertanyaan.
+
+**Hasil:**
+- Unit test: 94 lulus, 5 integration skip (satu test health dan satu assertion konteks).
+- `npm run build` sukses (245,8 kB JS, 76,6 kB gzip).
+- `/api/health` live: Qdrant dan Neo4j gagal, LLM hidup, total sekitar 1,6 detik.
+- Uji UI di browser belum dilakukan karena Qdrant dan Neo4j tidak berjalan.
+
+**Temuan:**
+- `models.list()` hanya membuktikan endpoint LLM hidup, bukan model sudah di-pull. Default `qwen2.5:7b-instruct` tidak persis ada di daftar Ollama lokal (yang ada `qwen2.5:7b-instruct-q4_K_M`), jadi status LLM hijau belum tentu berarti model siap dipakai.
+- Perbandingan tetap memuat ulang entri dan BM25 empat kali karena memakai endpoint evaluasi standar. Untuk limit kecil ini cepat; kalau nanti dipakai untuk 94 query, endpoint khusus lebih hemat.
+
+**File yang diubah:**
+- `api/main.py`, `scripts/generate.py`, `web/src/App.jsx`, `web/src/Ask.jsx`, `web/src/Evaluate.jsx`, `web/src/styles.css`, `tests/test_api.py`, `tests/test_generate.py`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 18:37 - UI dirombak meniru duneawakening.com
+
+**Commit:** (belum; git worktree di repo ini rusak — `.git` menunjuk ke `lostmediawiki/.git/worktrees/UI` yang tidak ada, jadi belum bisa commit)
+
+**Deskripsi:**
+Mengubah seluruh tampilan web UI agar mirip duneawakening.com (halaman utama, universe-of-dune, media, game-updates): palet emas `#f4cf8b` di atas hitam, aksen krem `#fff5d2`, hover ungu `#e39de3`/`#e5c6ff`, kartu hitam-50% radius 8px, font Archivo (pengganti TT Firs Neue) + Raleway (font body asli situs), ikon berlian (rotated square) ala situs, transisi `cubic-bezier(0.94, 0.17, 0.11, 0.73)`, dan footer gaya situs. Semua teks UI dialihbahasakan ke Inggris sesuai situs referensi.
+
+**Catatan:**
+- Struktur fungsi tidak berubah: lima view tetap (Search, Ask, Browse, Map, Evaluate), tab & URL params tetap; hanya bahasa, tema, header, hero, kartu, tombol, dan footer yang diubah.
+- View Search kini punya landing hero (judul besar uppercase + eyebrow lowercase ala "the universe").
+- Status layanan (Qdrant/Neo4j/LLM) dan jumlah chunk dipindah dari navbar ke footer, ditata ulang seperti baris legal situs referensi; footer menambah disclaimer fan-made.
+- Palet node graf diganti ke keluarga warna emas/ungu situs; atmosfer debu/bukit pasir dipertahankan tapi dinetralkan ke abu gelap.
+- Kelas legacy (`.detail*`, `.health-row`, `.status`, `.sub`) dipertahankan walau tak dipakai JSX, sesuai aturan surgical changes.
+- Tanpa aset/gambar dari situs referensi (hak cipta); tanpa dependensi baru; tanpa router/offcanvas/newsletter.
+
+**Hasil:**
+- `npm run build`: sukses, 273,66 kB JS (85,58 kB gzip) dan 27,77 kB CSS (6,08 kB gzip).
+- `vite preview` + curl: HTML, JS, CSS semuanya 200 dan `lang="en"` ter-serve.
+- Audit kelas: semua `className` di JSX ada padanannya di styles.css baru.
+- Verifikasi visual via screenshot tidak bisa dilakukan (tidak ada playwright/chromium di sandbox ini) — perlu cek mata manusia di `npm run dev`.
+
+**Temuan:**
+- TT Firs Neue itu font komersial, jadi dipakai Archivo sebagai pendekat terdekat di Google Fonts; Raleway persis sama karena gratis.
+- Diamond marker situs ternyata sekadar `<rect transform="rotate(45)">` 12x11 — direplikasi sebagai data-URI di CSS var, tak butuh komponen React.
+
+**File yang diubah:**
+- `web/index.html`, `web/src/styles.css` (rombak total), `web/src/App.jsx`, `web/src/PromptBox.jsx`, `web/src/Ask.jsx`, `web/src/Browse.jsx`, `web/src/Evaluate.jsx`, `web/src/Graph.jsx`, `web/src/EntryDetail.jsx`, `web/src/RelationMap.jsx`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 19:25 - Artikel wiki dari prosa hasil parse
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Panel detail entri diubah menjadi halaman artikel penuh. `GET /api/entry/{entry_id}` sekarang juga mengembalikan `tldr`, `sections`, `faq`, `sources`, dan `body_available` dari `data/parsed/entries.jsonl`. Artikel menampilkan daftar isi, isi per bagian, FAQ, sumber, fact card, relasi, dan peta relasi. Tab lain tetap ada, dan tombol Kembali mengembalikan tab sebelumnya.
+
+**Catatan:**
+- Prosa hanya ada di `entries.jsonl`, bukan di Neo4j. Loader menyimpan seluruh file di memori dan memuat ulang hanya kalau pasangan path dan mtime berubah.
+- Kalau file hasil parse tidak ada, endpoint tetap 200 dengan `body_available: false`; UI menyarankan menjalankan `hybridrag parse`.
+- Tautan antar entri tidak dirender inline karena teks hasil parse tidak menyimpan posisi anchor. Navigasi tetap lewat daftar relasi.
+- `lead` tidak dikirim karena isinya sama dengan `description`.
+
+**Hasil:**
+- `pytest`: 99 lulus, 5 skip (3 test baru untuk loader wiki).
+- `npm run build`: sukses, 269,9 kB JS.
+- Uji live artikel belum dilakukan karena Neo4j tidak berjalan.
+
+**Temuan:**
+- Bagian `intro` sering mengulang ringkasan dengan kalimat lebih panjang, jadi ringkasan dan intro bisa terlihat mirip.
+- Cache memuat seluruh 433 entri (6,6 MB JSON); cukup untuk UI lokal, tapi bukan pola untuk dataset jauh lebih besar.
+
+**File yang diubah:**
+- `api/main.py`, `web/src/App.jsx`, `web/src/EntryDetail.jsx`, `web/src/styles.css`, `tests/test_api.py`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 19:25 - Peta graf global dan fokus entri
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Menambahkan `GET /api/graph` dengan parameter `seed`, `depth`, `limit`, dan `category`. Tanpa `seed` endpoint mengembalikan entri berderajat tertinggi beserta relasi antar mereka; dengan `seed` mengembalikan ego network 1 sampai 2 hop. Tab **Peta** menggambar hasilnya dengan `d3-force`: pan, tombol zoom, filter kategori dan tipe relasi, batas entri, hover menyorot tetangga, dan klik node membuka artikel. Artikel punya tombol "Lihat di peta" yang mengisi `seed`.
+
+**Catatan:**
+- Node diambil `limit + 1` supaya `truncated` bisa dilaporkan tanpa query hitung terpisah.
+- Edge hanya diambil kalau kedua ujungnya masuk himpunan node, jadi hasil selalu konsisten dengan yang tampil.
+- Layout dihitung sinkron 260 tick, tanpa animasi, supaya render deterministik dan sederhana.
+- `d3-force` adalah dependensi baru; rendering tetap SVG manual.
+- Graf penuh berisi 433 entri dan 6.418 tautan prosa, jadi batas node default 150.
+
+**Hasil:**
+- `pytest`: 99 lulus, 5 skip (3 test baru untuk endpoint graph, termasuk truncation dan error 503).
+- `npm run build`: sukses, 269,9 kB JS (85,2 kB gzip).
+- Uji live belum dilakukan karena Neo4j tidak berjalan; sintaks Cypher belum diverifikasi terhadap database sungguhan.
+
+**Temuan:**
+- SVG dengan 150 node masih wajar. Kalau batas dinaikkan mendekati 400 dan interaksi terasa berat, edge perlu dipindah ke canvas.
+- Query ego memakai variable-length path, jadi kedalaman dibatasi 2 lewat validasi Pydantic.
+
+**File yang diubah:**
+- `api/main.py`, `web/src/App.jsx`, `web/src/Graph.jsx` (baru), `web/src/EntryDetail.jsx`, `web/src/styles.css`, `web/package.json`, `web/package-lock.json`, `tests/test_api.py`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-03 - 19:25 - Statistik per jawaban di tab Tanya
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Tab Tanya menampilkan pertanyaan sebagai bubble dan jawaban sebagai kartu, lalu kartu statistik berisi metode, mode, `top_k`, `depth`, rerank, jumlah entri, sitasi, chunk konteks, ukuran konteks dalam karakter dan perkiraan token, panjang jawaban, total waktu, dan rincian waktu per tahap.
+
+**Catatan:**
+- Semua angka dihitung dari respons `/api/ask` yang sudah ada, tidak ada endpoint atau field baru.
+- Total waktu adalah jumlah seluruh nilai `timings` karena tahap retrieval, context, dan LLM berjalan berurutan tanpa tumpang tindih.
+- Perkiraan token memakai karakter dibagi 4, hanya indikator kasar.
+
+**Hasil:**
+- `npm run build`: sukses.
+- Uji live menunggu Qdrant, Neo4j, dan model LLM siap.
+
+**Temuan:**
+- Respons `/api/ask` tidak membawa skor per entri, jadi statistik belum bisa menampilkan sebaran skor retrieval.
+
+**File yang diubah:**
+- `web/src/Ask.jsx`, `web/src/styles.css`, `README.md`, `docs/PROGRESS.md`
+
 ## 2026-12-03 - 19:33 - Perbaiki prompt enrich yang tak pernah bisa jalan
 
 **Commit:** fd0bec2
@@ -461,6 +747,34 @@ Rerun hybrid dengan judge terkalibrasi membuktikan perubahan diterapkan (2 verdi
 
 **File yang diubah:**
 - `scripts/llm.py`, `tests/test_llm_schema.py`
+
+## 2026-12-03 - 20:27 - Menjalankan stack lokal dan memperbaiki jawaban hybrid kosong
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Menjalankan Neo4j dan Qdrant lokal, mengisi graf dan vektor, lalu memperbaiki jawaban hybrid yang kosong karena model thinking menghabiskan seluruh `max_tokens`.
+
+**Catatan:**
+- Qdrant dijalankan manual tanpa reservasi GPU karena `nvidia-container-toolkit` tidak terpasang; compose tetap meminta `nvidia.com/gpu=all`.
+- Ollama memakai instance host di `127.0.0.1:11434` yang sudah punya `qwen3:1.7b`, bukan service compose.
+- `.env.example` diubah dari `localhost` ke `127.0.0.1` karena `localhost` resolve ke `::1` sedangkan Qdrant hanya listen IPv4.
+- `.env` lokal dibuat dari contoh dengan password Neo4j minimal 8 karakter; file ini gitignored.
+- `_chat` sekarang menggandakan `max_tokens` (400 menjadi 800) saat percobaan pertama menghasilkan konten kosong.
+
+**Hasil:**
+- `hybridrag load`: 433 Entry, 1.245 Fact, 147 Source, 50 Entity, 33 Category, 9 Author.
+- `hybridrag embed`: 4.930 chunk, 768 dimensi, 4.930 point di koleksi `chunks`.
+- `pytest`: 104 lulus.
+- `/api/ask` hybrid untuk "Who rules Arrakis?" mengembalikan jawaban tidak kosong.
+- `/api/entry/arrakis` mengembalikan 7 bagian, 5 FAQ, 36 relasi keluar, 50 masuk.
+
+**Temuan:**
+- qwen3:1.7b tetap memakai seluruh 400 token untuk thinking meski `/no_think` dan `response_format` aktif; budget 800 cukup.
+- Graph global dengan `limit=20` menghasilkan 310 edge karena semua edge antar node diambil; perlu diperhatikan saat limit besar.
+
+**File yang diubah:**
+- `scripts/generate.py`, `tests/test_generate.py`, `.env.example`, `docs/PROGRESS.md`
 
 ## 2026-12-03 - 20:31 - Context window ollama dan diagnosa raw enrich
 
@@ -512,6 +826,35 @@ Diagnosa cache memperlihatkan 56/64 halaman gagal dengan finish_reason=length te
 **File yang diubah:**
 - `scripts/llm.py`
 
+## 2026-12-03 - 21:24 - Reskin UI Dune: Awakening dan sidebar
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Mengganti shell tab horizontal dengan sidebar kiri tetap berisi wordmark, lima bagian navigasi bernomor, dan status layanan, lalu menyelaraskan tema visual dengan nuansa Dune: Awakening: gelap, pasir, emas, tipografi kapital berjarak lebar, sudut tegas, dan garis tipis. Layout mobile memakai topbar dengan drawer. Latar diberi atmosfer gurun: haze hangat, butiran debu bergerak lambat, grain halus, siluet bukit pasir, dan panel semi-transparan dengan blur agar latar terlihat samar.
+
+**Catatan:**
+- Tidak menyalin aset atau halaman duneawakening.com; hanya palet, tipografi, dan ritme layout. Siluet bukit pasir digambar sendiri sebagai SVG.
+- Animasi debu berhenti saat `prefers-reduced-motion: reduce`.
+- Font Barlow Condensed dan Inter dimuat dari Google Fonts dengan fallback system.
+- Tab aktif tetap membersihkan entri terpilih; URL state (`tab`, `q`, `entry`, `seed`) tidak berubah.
+- `Graph.jsx` memakai palet node baru dan label hanya tampil saat hover bila node lebih dari 80, agar graf 150 entri tidak penuh teks.
+- Tidak ada perubahan backend.
+
+**Hasil:**
+- `npm run build`: sukses, 39 modul, 272,75 kB JS (86,19 kB gzip).
+- Screenshot 1440px untuk kelima bagian dan halaman artikel, serta 390px untuk mobile, sudah diperiksa.
+- Tidak ada error React di console saat memuat setiap bagian.
+
+**Temuan:**
+- Aturan `.browse-filters input { width: 100% }` ikut mengenai checkbox sehingga Rerank/Jawab/Judge bertumpuk; diperbaiki dengan `width: auto` khusus checkbox.
+- Select filter memakai `width: 100%` dan memaksa satu kontrol per baris; sekarang select punya lebar tetap di desktop dan penuh di mobile.
+- `.facts` dibatasi `max-height: 15rem` sehingga baris fakta terakhir terpotong di infobox artikel; batas tinggi dihapus.
+- Node tanpa garis tepi menyatu saat graf padat; ditambah stroke gelap agar batas node terbaca.
+
+**File yang diubah:**
+- `web/src/App.jsx`, `web/src/styles.css`, `web/src/Graph.jsx`, `web/src/Ask.jsx`, `web/index.html`, `README.md`, `docs/PROGRESS.md`
+
 ## 2026-12-03 - 21:25 - Cap 15 relasi pendek dan salvage JSON terpotong
 
 **Commit:** $(git rev-parse --short HEAD~0)
@@ -549,6 +892,52 @@ Menutup dua eksperimen yang masih belum punya command. E7: `hybridrag ragas` mem
 - `scripts/ragas_eval.py` (baru), `scripts/generate.py`, `scripts/evaluate.py`, `scripts/gold.py`, `scripts/cli.py`, `scripts/config.py`
 - `tests/test_evaluate.py`, `tests/test_generate.py`, `tests/test_gold.py`
 - `gold/extraction/` (guide + gold.csv), `.env.example`, `README.md`, `pyproject.toml`, `uv.lock`
+
+## 2026-12-04 - 00:16 - Kembalikan navigasi ke navbar atas
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Membatalkan sidebar dan mengembalikan navigasi ke navbar atas yang menempel saat halaman digulir. Navbar memuat wordmark, lima bagian, status layanan, dan jumlah chunk, sementara tema Dune, atmosfer gurun, dan panel transparan tetap dipertahankan.
+
+**Catatan:**
+- Drawer mobile, tombol hamburger, scrim, dan state `navOpen` dihapus karena tidak dipakai lagi.
+- Di layar sempit, nav menjadi baris kedua dengan lima kolom selebar sama; status layanan disembunyikan, jumlah chunk disembunyikan di bawah 560px.
+- Tema, efek debu, siluet bukit pasir, dan `prefers-reduced-motion` tidak berubah.
+
+**Hasil:**
+- `npm run build`: sukses, 272,19 kB JS (86,09 kB gzip).
+- Screenshot 1440px, 1024px, dan 390px sudah diperiksa; navbar tidak tumpang tindih dan tab aktif tetap bergaris emas.
+
+**Temuan:**
+- Status layanan lengkap tidak muat bersama lima tab di bawah 1080px, jadi hanya jumlah chunk yang ditampilkan pada lebar tersebut.
+
+**File yang diubah:**
+- `web/src/App.jsx`, `web/src/styles.css`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-04 - 00:32 - Logo DUNE dan prompt box ala LLM
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Mengganti logo kotak "DL" menjadi "DUNE" dan menaikkan wordmark menjadi "DUNE LORE GRAPH RAG". Tab Cari dan Tanya kini memakai satu kotak pertanyaan lebar dengan tombol kirim, pengaturan ringkas, dan chip contoh pertanyaan; hasil atau jawaban muncul di bawah kotak.
+
+**Catatan:**
+- Kotak prompt dipakai bersama lewat komponen baru `PromptBox.jsx`; Enter mengirim, Shift+Enter membuat baris baru.
+- Pengaturan yang tadinya berupa slider di sidebar berubah menjadi select ringkas. Nilai default tidak berubah: `top_k` 5 untuk Cari, 10 untuk Tanya, depth 2.
+- Contoh pertanyaan Tanya memakai empat pertanyaan pertama dari gold set bila tersedia; jika gagal dimuat, dipakai daftar statis.
+- Slider dan layout dua kolom lama dihapus karena tidak dipakai lagi.
+- Judul halaman juga diganti menjadi "DUNE LORE GRAPH RAG".
+
+**Hasil:**
+- `npm run build`: sukses, 273,07 kB JS (86,49 kB gzip) dan 24,02 kB CSS.
+- Screenshot 1440px dan 390px untuk Cari dan Tanya sudah diperiksa; kotak prompt penuh, chip contoh membungkus rapi, dan tombol mengikuti lebar di mobile.
+
+**Temuan:**
+- Pertanyaan gold bisa sangat panjang, jadi chip dibatasi 31rem dengan ellipsis dan `title` untuk teks lengkap.
+
+**File yang diubah:**
+- `web/src/PromptBox.jsx` (baru), `web/src/App.jsx`, `web/src/Ask.jsx`, `web/src/styles.css`, `web/index.html`, `README.md`, `docs/PROGRESS.md`
 
 ## 2026-12-04 - 01:20 - Pisahkan env model ekstraksi dan generator
 
@@ -747,6 +1136,7 @@ results/ diorganisir manual (tanpa ubah kode): folder E1_retrieval, E2_hops, E3_
 - `results/E*/*`, `results/experiment_summary.md`, `docs/PROGRESS.md`
 
 ## 2026-12-08 - 22:57 - Signifikansi statistik E1: bootstrap CI dan Wilcoxon
+## 2026-12-04 - 02:35 - Restyle branch dengan logo minimalis dan relasi lengkap
 
 **Commit:** (belum)
 
@@ -884,3 +1274,64 @@ Semua section E1-E9 di experiment_summary.md kini memuat angka terbaru: E3 10-qu
 
 **File yang diubah:**
 - `results/experiment_summary.md`, `docs/PROGRESS.md`
+Mengambil alih restyle Satria di `feat/UI-restyle` ke branch baru `feat/UI-restyle-logo`, mengganti brand dengan lockup minimalis DUNE / GRAPH RAG, memperluas filter relasi ke seluruh tipe Entry→Entry, memperbaiki loader relasi kartu, dan menambah opsi batas entri sampai seluruh arsip.
+
+**Catatan:**
+- Symlink `data` dan `volumes` yang di-commit dengan path absolut `/home/ia/...` dihapus dari index. Folder lokal dipindahkan sementara sebelum checkout lalu dikembalikan, jadi data tidak tersentuh.
+- Video hero dan nuansa pasir hangat dari branch lama tidak dipakai, sesuai keputusan. Bahasa UI tetap Inggris.
+- Loader punya bug: `card_relations` hanya dipanggil untuk entri terakhir di luar loop. Setelah diperbaiki, `load` menghasilkan 120 edge kartu, bukan 1.
+- Query graph sekarang memakai semua relasi antar Entry, bukan hanya `MENTIONS` dan `RELATED_TO`. Ego network memakai daftar tipe Entry→Entry sebagai jalur.
+- Batas entri API dinaikkan ke 10.000 dan UI menambah opsi All.
+- Layout graf melakukan auto-fit ke viewBox agar 433 node tidak terpotong.
+- Label hanya tampil otomatis saat graf kecil tanpa filter relasi; selain itu muncul saat hover.
+- Test retry generator disesuaikan dengan default `max_tokens` 800 di branch ini.
+
+**Hasil:**
+- `uv run pytest -q`: 112 lulus.
+- `npm run build`: sukses, 274,18 kB JS (86,85 kB gzip) dan 27,67 kB CSS.
+- `/api/graph?limit=10000`: 433 node, 11.892 edge, 13 tipe relasi, `truncated=false`.
+- Playwright: pilihan All merender 433 node dan 11.892 edge; filter `MEMBER_OF_HOUSE` merender 52 node dan 44 edge tanpa error console.
+- Screenshot desktop dan mobile sudah diperiksa.
+
+**Temuan:**
+- Dokumen menyebut 26 tipe relasi, tetapi hanya 13 yang benar-benar ada sebagai Entry→Entry di database setelah load. Tipe non-Entry seperti `HAS_FACT`, `IN_CATEGORY`, `WRITTEN_BY`, `CITES`, dan `ALIAS_OF` tidak bisa muncul di peta Entry.
+- Tipe LLM seperti `ALLY_OF` dan `KILLED_BY` masih kosong karena ekstraksi LLM belum dijalankan.
+
+**File yang diubah:**
+- `api/main.py`, `scripts/graph.py`, `tests/test_api.py`, `tests/test_generate.py`
+- `web/index.html`, `web/src/App.jsx`, `web/src/Graph.jsx`, `web/src/styles.css`, `README.md`, `docs/PROGRESS.md`
+
+## 2026-12-04 - 02:44 - Perbaiki hover navbar dan logo
+
+**Commit:** (belum)
+
+**Deskripsi:**
+Memperbaiki hover menu navigasi dan logo yang terlihat mati dan sempat memunculkan kotak krem besar.
+
+**Catatan:**
+- Penyebab kotak krem: aturan global `button:hover:not(:disabled)` memiliki spesifisitas lebih tinggi daripada `.nav-item:hover` dan `.brand-mark:hover`, sehingga latar emas tombol menimpa latar transparan.
+- Hover nav sekarang memakai `:not(:disabled)` agar menang, dengan warna ungu `--purple`; item aktif memakai `--lilac`.
+- Logo memakai override yang sama sehingga latar dan border tetap transparan saat hover.
+- Transisi hover dipercepat dari 0,6 detik menjadi 0,22 detik.
+
+**Hasil:**
+- Playwright: item nonaktif saat hover `rgb(227, 157, 227)`, item aktif saat hover `rgb(229, 198, 255)`, latar transparan.
+- Playwright: logo saat hover memakai latar dan border transparan, warna teks tetap `rgb(245, 245, 245)`.
+- `npm run build`: sukses.
+
+**File yang diubah:**
+- `web/src/styles.css`, `docs/PROGRESS.md`
+
+## 2026-12-11 - Merge feat/UI ke master
+
+**Commit:** merge commit ini
+
+**Deskripsi:**
+Web UI (React web/, API FastAPI api/ dengan 13 routes, restyle duneawakening-style, tab ask/evaluate/compare/download + relation map) resmi di master. Empat konflik diselesaikan dengan mempertahankan kedua intent: vector.py (singleton model master menang atas lru_cache feat/UI — helper embedding_model() terhapus karena yatim akibat merge), test_integration.py (current_collection + 2 test API baru), .env.example (localhost, konsisten dengan config.py hasil merge), PROGRESS.md (kedua rangkaian entri dipertahankan). Dep UI ada di dependency-group: `uv sync --group ui`.
+
+**Catatan:**
+- Pasca-merge: 151 unit test lulus (21 baru dari feat/UI), 5 integration skip (services mati), api import OK, CLI OK.
+- Belum di-push ke origin/master — menunggu konfirmasi.
+
+**File yang diubah:**
+- `web/*`, `api/*`, `scripts/vector.py`, `scripts/config.py`, `scripts/generate.py`, `pyproject.toml`, `.env.example`, `docs/PROGRESS.md`, `tests/*`

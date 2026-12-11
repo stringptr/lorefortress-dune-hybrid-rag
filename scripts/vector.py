@@ -309,6 +309,7 @@ def search(text: str, top_k: int = 5, rerank: bool | None = None) -> list[dict]:
             "title": hit.payload["title"],
             "section": hit.payload["section"],
             "text": hit.payload["text"],
+            "url": hit.payload["url"],
         }
         for hit in hits
     ]
@@ -322,6 +323,4 @@ def search(text: str, top_k: int = 5, rerank: bool | None = None) -> list[dict]:
         rows.sort(key=lambda row: -row["rerank_score"])
         rows = rows[:top_k]
 
-    for row in rows:
-        row["text"] = row["text"][:240]
     return rows

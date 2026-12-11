@@ -50,6 +50,24 @@ hybridrag embed                       # chunk/embed/upsert progress
 hybridrag --quiet stats > stats.json  # JSON only
 ```
 
+## UI
+
+Two processes: the FastAPI backend and the Vite dev server, which proxies `/api` to port 8000.
+
+```sh
+# terminal 1
+uv run --group ui uvicorn api.main:app --reload --port 8000
+
+# terminal 2
+cd web && npm install && npm run dev    # http://localhost:5173
+```
+
+The page is styled after duneawakening.com: gold-on-black palette (#f4cf8b accents, #e39de3 hovers), Archivo headings with Raleway body, diamond markers, black-50% cards with 8px corners, a hero-sized landing on the search view, and a footer with service status and legal line. It has a sticky top navigation with five sections. **Search** and **Ask** share a wide prompt box with example questions, and their output appears below it. **Search** shows the top chunks with score, section, full text, and a link back to the source entry. **Ask** runs the RAG generator over the retrieved context (or closed-book), can fill the question from the gold set, lists the context chunks the answer used, and shows a per-answer stats card (method, parameters, retrieved entries, citations, context size, timings). **Browse** browses the graph without a query; opening an entry shows a full article with prose sections, table of contents, fact card, FAQ, sources, relations, and a radial map. **Map** draws the relation graph, either global or focused on one entry, with pan, zoom, category filters, a relation filter that lists every Entry-to-Entry type present with its edge count, an entry limit up to the whole archive, and node click to article. **Evaluate** runs retrieval and answer evaluation against the gold query set, shows summary, per-hop, and per-query metrics, compares all four retrieval methods without generation, and downloads the current run as JSON or CSV. Qdrant, Neo4j, and the LLM endpoint must be reachable. The active tab, question, selected entry, and graph focus are kept in the URL.
+
+`GET /api/health` checks Qdrant, Neo4j, and the LLM endpoint separately and reports the collection point count. `POST /api/search` takes `{"query", "top_k", "rerank"}` and returns the hits. `GET /api/entry/{entry_id}` returns the entry header, fact card, relations, and backlinks from Neo4j plus the article body, FAQ, and sources from `data/parsed/entries.jsonl`. `GET /api/entries` lists entries with `q` and `category` filters plus `limit`/`offset` paging and a total count, and `GET /api/categories` returns the categories with entry counts. `GET /api/graph` takes optional `seed`, `depth`, `limit`, and `category` and returns graph nodes and edges for the global map or an entry neighbourhood. `POST /api/ask` takes `{"query", "method", "mode", "top_k", "depth", "rerank"}` and returns the answer, cited entries, retrieved entries, context chunks, and timings. `GET /api/gold/queries` lists the gold questions without the gold answers. `POST /api/evaluate` takes `{"method", "limit", "hop", "depth", "rerank", "generate", "judge"}` and returns the summary plus per-query records; it writes a JSONL file under `results/`, while the full 94-query run stays on the CLI.
+
+Related entries inside an article are clickable, so you can walk the graph from a search result. The article also draws the neighbourhood as a radial map; clickable nodes are entries, undecorated ones are plain entities. The **Map** tab uses the same graph at a larger scale.
+
 Extraction modes:
 
 - `structured` (default): fact card rows, prose `MENTIONS`, followed-from / mentioned-in.

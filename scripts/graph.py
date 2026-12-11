@@ -142,7 +142,8 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
 
     semantic: list[dict] = []
     if mode in {"structured", "llm", "both"}:
-        semantic.extend(relations.card_relations(e, index))
+        for entry in entries:
+            semantic.extend(relations.card_relations(entry, index))
     if mode in {"llm", "both"}:
         semantic.extend(load_llm_edges(index))
     progress.log(f"load: {len(semantic)} semantic edges, {len(alias_rows)} aliases")
@@ -319,10 +320,10 @@ def load(limit: int | None = None, mode: str = "structured", reset: bool = False
     }
 
 
-def run_query(cypher: str, limit: int = 20) -> list[dict]:
+def run_query(cypher: str, limit: int = 20, params: dict | None = None) -> list[dict]:
     driver = GraphDatabase.driver(config.NEO4J_URI, auth=(config.NEO4J_USER, config.NEO4J_PASSWORD))
     try:
         with driver.session() as session:
-            return [dict(record) for record in session.run(cypher, {"limit": limit})]
+            return [dict(record) for record in session.run(cypher, {"limit": limit, **(params or {})})]
     finally:
         driver.close()
