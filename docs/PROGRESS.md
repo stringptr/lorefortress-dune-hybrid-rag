@@ -1388,3 +1388,13 @@ fcose dijarangkan (nodeRepulsion 22000, idealEdgeLength 130, nodeSeparation 220)
 
 **File yang diubah:**
 - `web/src/CytoscapeGraph.jsx`, `web/src/Graph.jsx`, `web/src/styles.css`
+
+## 2026-12-11 - Dim label di luar neighborhood saat hover
+
+**Commit:** feat(ui): grey out labels outside the hovered neighbourhood
+
+**Deskripsi:**
+Hover node → node/edge di luar neighborhood diberi class dim (label abu-abu 35%, fill 30%, edge 8%) via cy.batch; mouseout menghapusnya. Fokus pasif tanpa mengubah layout.
+
+**File yang diubah:**
+- `web/src/CytoscapeGraph.jsx`
